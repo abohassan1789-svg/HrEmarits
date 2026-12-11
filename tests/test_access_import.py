@@ -123,3 +123,89 @@ def test_real_access_copy_settings(db, tmp_path, qapp):
     leave = SettingsService("leave_types", db).list_page()
     assert [r["deduction_text"] for r in leave] == ["تخصم"] + ["لا تخصم"] * 5
     SESSION.clear()
+
+
+# ---- ملف الموظفين (tbInformation ← hr.employees) -----------------------------------------------------
+def employees_source(photo: str | None = None) -> MemorySource:
+    import datetime as dt
+
+    from app.data_import.table_import import EMPLOYEES_MAP
+
+    cols = ["id"] + [f.access for f in EMPLOYEES_MAP.fields] + [a for a, _c in EMPLOYEES_MAP.computed]
+    base = {f.access: None for f in EMPLOYEES_MAP.fields}
+
+    def person(eid: int, name: str, **values) -> tuple:
+        row = dict(base, number1=eid, ScanCode=0.0, NAME123=name, SallaryMain=1000.0, Badelsak=1500.0,
+                   BadelTrans=500.0, other=500.0, Hour1=10.0, balanve=0)
+        row.update(values)
+        total = row["SallaryMain"] + row["Badelsak"] + row["BadelTrans"] + row["other"]
+        calc = {"TotalSal": total, "totalBad": row["Badelsak"] + row["BadelTrans"], "aggrY": total / 30,
+                "aggarH": total / 30 / row["Hour1"]}
+        return tuple([eid] + [row[f.access] for f in EMPLOYEES_MAP.fields] + [calc[a] for a, _c in EMPLOYEES_MAP.computed])
+
+    rows = [person(1, "خالد مجمل سعيد باقروان", NumberEqam=" 784199717532933", **{"Dept-id": 1, "STU-id": 1},
+                   datetaa3in=dt.datetime(2022, 6, 13), DhiwExit=dt.datetime(2028, 6, 10), imagepath=photo),
+            person(4, "مشاهد خان ريحان", **{"Dept-id": 9, "mehna-id": 10}),        # قسم غير موجود
+            person(7, " اختر  خان ", Hour1=8.0)]
+    return MemorySource({"tbInformation": (cols, rows)})
+
+
+def test_import_employees_with_reconcile_and_report(db, tmp_path):
+    from app.data_import.table_import import EMPLOYEES_MAP
+
+    run_import(db, settings_source(), SETTINGS_MAPS)
+    image = tmp_path / "صورة.png"
+    from tests.test_attachments import png_bytes
+
+    image.write_bytes(png_bytes())
+    result = run_import(db, employees_source(str(image)), (EMPLOYEES_MAP,), report_dir=tmp_path / "r")
+    t = result.tables[0]
+    assert result.committed and t.ok and t.access_count == 3 and t.inserted == 3
+    rows = {r["id"]: r for r in db.fetch_all("SELECT * FROM hr.employees ORDER BY id")}
+    assert list(rows) == [1, 4, 7] and all(r["employee_no"] is None for r in rows.values())   # ScanCode = 0
+    assert rows[1]["id_number"] == "784199717532933" and rows[7]["full_name"] == "اختر خان"
+    assert rows[1]["photo"] == png_bytes() and rows[1]["photo_mime"] == "image/png"
+    assert rows[4]["department_id"] is None and rows[4]["profession_id"] == 10       # المهنة 10 موجودة
+    assert rows[1]["total_salary"] == 3500 and rows[1]["daily_wage"] == pytest.approx(3500 / 30)
+    assert any("Dept-id = 9" in a for a in t.anomalies)
+    report = result.report_path.read_text(encoding="utf-8")
+    assert "ScanCode" in report and "| الموظفون (`hr.employees`) | `tbInformation` | 3 | 3 | 0 | 0 | ✓ |" in report
+    # إعادة النقل: لا تغيير؛ والصورة غير الموجودة تُذكر ولا تُنقل
+    again = run_import(db, employees_source(str(tmp_path / "ليست موجودة.png")), (EMPLOYEES_MAP,))
+    assert again.tables[0].updated == 1 and any("الملف غير موجود" in a for a in again.tables[0].anomalies)
+    assert db.fetch_value("INSERT INTO hr.employees (full_name) VALUES ('جديد') RETURNING id") == 8
+
+
+@pytest.mark.skipif(not REAL_ACCESS.exists() or not driver_available(),
+                    reason="ملف الأكسس أو مشغّل ODBC غير موجود")
+def test_real_access_copy_employees_and_leave_balance(db, tmp_path, qapp):
+    """النقل من نسخة الأكسس الحقيقية: 41 موظفًا مطابقين (والمحسوبة)، ورصيد الموظف 1 = 17 يومًا في 11/12/2026
+    بعد إضافة أجازاته المدفوعة وإضافيّه «للرصيد» من النسخة نفسها (كما تحسبه شاشة الأكسس FEMP1)."""
+    import datetime as dt
+
+    from app.data_import.table_import import EMPLOYEES_MAP
+    from app.services.employee_service import leave_balance
+
+    copy = make_working_copy(REAL_ACCESS, tmp_path / "work")
+    with AccessSource(copy.copy) as source:
+        run_import(db, source, SETTINGS_MAPS)
+        result = run_import(db, source, (EMPLOYEES_MAP,), copy, tmp_path / "reports")
+        leaves = source.rows("TBAgazaNOTPaid", ["Code_id", "dateFirest", "dateFinish", "t6", "date123"], "id")
+        overtime = source.rows("TBOverTime", ["Code_id", "countHour", "Type", "date123"], "id")
+    t = result.tables[0]
+    assert result.committed and t.ok and t.access_count == 41
+    assert all("الصورة لم تُنقل" in a for a in t.anomalies)                 # لا شذوذ آخر
+    assert db.fetch_value("SELECT count(*) FROM hr.employees WHERE employee_no IS NOT NULL") == 0
+    for code, start, end, paid, entry in leaves:
+        if code == 1 and paid:
+            db.execute("INSERT INTO hr.leaves (entry_date, employee_id, start_date, end_date, salary_advance) "
+                       "VALUES (%s, 1, %s, %s, true)", [entry or start, start, end])
+    for code, days, kind, entry in overtime:
+        if code == 1 and kind == "إضافة للرصيد":
+            db.execute("INSERT INTO hr.overtime (entry_date, employee_id, overtime_type, days) VALUES (%s, 1, %s, %s)",
+                       [entry, kind, days])
+    row = db.fetch_one(
+        "SELECT hire_date, (SELECT COALESCE(sum(days), 0) FROM hr.leaves WHERE employee_id = 1 AND salary_advance) p,"
+        " (SELECT COALESCE(sum(days), 0) FROM hr.overtime WHERE employee_id = 1 AND overtime_type = 'إضافة للرصيد') o"
+        " FROM hr.employees WHERE id = 1")
+    assert leave_balance(row["hire_date"], dt.date(2026, 12, 11), row["p"], row["o"]) == 17

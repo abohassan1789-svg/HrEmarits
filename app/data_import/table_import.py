@@ -20,6 +20,9 @@ from app.database.db import Database
 from app.services.audit_service import AuditService
 
 TEXT, BOOL, INT = "text", "bool", "int"
+FLOAT, DATE = "float", "date"
+POSITIVE = "positive"            # رقم صحيح، والصفر أو الفارغ = فارغ (ScanCode = 0 في كلّ سجلّات الأكسس)
+PHOTO = "photo"                  # مسار صورة في الأكسس ← الصورة نفسها في القاعدة (إن وُجد الملف فعلًا)
 
 
 class DataImportError(RuntimeError):
@@ -31,6 +34,7 @@ class FieldMap:
     access: str
     column: str
     kind: str = TEXT
+    ref: str | None = None           # جدول الإعدادات الذي يشير إليه (القيمة غير الموجودة فيه ← فارغ + ملاحظة)
 
 
 @dataclass(frozen=True)
@@ -42,10 +46,15 @@ class TableMap:
     fields: tuple[FieldMap, ...]
     key: str = "id"                  # المفتاح (نفسه في الطرفين)
     unique_text: str | None = "name"  # عمود فريد بصرف النظر عن حالة الأحرف (أو None)
+    computed: tuple[tuple[str, str], ...] = ()   # (حقل الأكسس المحسوب، العمود المحسوب في PostgreSQL) — للمطابقة
+    notes: tuple[str, ...] = ()      # ملاحظات ثابتة في التقرير (ما لا يُنقل كما هو، ولماذا)
 
     @property
     def columns(self) -> list[str]:
-        return [self.key] + [f.column for f in self.fields]
+        cols = [self.key] + [f.column for f in self.fields]
+        if any(f.kind == PHOTO for f in self.fields):
+            cols.append(f"{next(f.column for f in self.fields if f.kind == PHOTO)}_mime")
+        return cols
 
 
 def _settings_map(access_table: str, table: str, title: str, label: str, name_field: str,
@@ -64,7 +73,63 @@ SETTINGS_MAPS: tuple[TableMap, ...] = (
                   FieldMap("t6", "is_deducted", BOOL), FieldMap("t7", "is_not_deducted", BOOL)),
 )
 
-GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS}
+# ملف الموظفين (المرحلة 5): tbInformation ← hr.employees بالقاموس 3-1.
+_EMPLOYEE_FIELDS: tuple[FieldMap, ...] = (
+    FieldMap("number1", "serial_no", INT),
+    FieldMap("ScanCode", "employee_no", POSITIVE),
+    FieldMap("NAME123", "full_name"),
+    FieldMap("numberHiw", "id_number_2"),
+    FieldMap("NumberEqam", "id_number"),
+    FieldMap("DhiwST", "id_issue_date", DATE),
+    FieldMap("DhiwExit", "id_expiry_date", DATE),
+    FieldMap("NumberEq", "residence_no"),
+    FieldMap("dateEQmfirset", "residence_issue_date", DATE),
+    FieldMap("dateEQmFinish", "residence_expiry_date", DATE),
+    FieldMap("gawaz1", "passport_no"),
+    FieldMap("dateFirstGaw", "passport_issue_date", DATE),
+    FieldMap("dateEntGawaz", "passport_expiry_date", DATE),
+    FieldMap("NumberJop", "work_card_no"),
+    FieldMap("DIDjopST", "work_card_start_date", DATE),
+    FieldMap("DIDJopHExit", "work_card_expiry_date", DATE),
+    FieldMap("NumberTaam", "health_insurance_no"),
+    FieldMap("DTaamST", "health_insurance_start_date", DATE),
+    FieldMap("DTaamExit", "health_insurance_expiry_date", DATE),
+    FieldMap("NumberIdseh", "health_card_no"),
+    FieldMap("DIDSEHST", "health_card_start_date", DATE),
+    FieldMap("DIIDSEHExit", "health_card_expiry_date", DATE),
+    FieldMap("dateFir3aq", "contract_start_date", DATE),
+    FieldMap("date3aqqdFini", "contract_end_date", DATE),
+    FieldMap("datetaa3in", "hire_date", DATE),
+    FieldMap("phone", "phone"),
+    FieldMap("Dept-id", "department_id", INT, "hr.departments"),
+    FieldMap("mehna-id", "profession_id", INT, "hr.professions"),
+    FieldMap("ginsia-id", "nationality_id", INT, "hr.nationalities"),
+    FieldMap("ta3in-id", "employment_type_id", INT, "hr.employment_types"),
+    FieldMap("STU-id", "status_id", INT, "hr.employee_statuses"),
+    FieldMap("TypTa3in", "employment_type_text"),
+    FieldMap("Halt", "status_text"),
+    FieldMap("SallaryMain", "basic_salary", FLOAT),
+    FieldMap("Badelsak", "housing_allowance", FLOAT),
+    FieldMap("BadelTrans", "transport_allowance", FLOAT),
+    FieldMap("other", "other_allowance", FLOAT),
+    FieldMap("Hour1", "work_hours", FLOAT),
+    FieldMap("balanve", "leave_balance", INT),
+    FieldMap("notes", "notes"),
+    FieldMap("imagepath", "photo", PHOTO),
+)
+EMPLOYEES_MAP = TableMap(
+    "tbInformation", "hr.employees", "الموظفون", "موظف", _EMPLOYEE_FIELDS, unique_text="full_name",
+    computed=(("TotalSal", "total_salary"), ("totalBad", "total_allowances"), ("aggrY", "daily_wage"),
+              ("aggarH", "hourly_wage")),
+    notes=("«الرقم الوظيفي» (ScanCode) = 0 في الأكسس ← يُنقل فارغًا (الفهرس فريد، والبرنامج يقترح التالي عند "
+           "الإضافة ويمكن كتابته يدويًّا).",
+           "«صورة الموظف» في الأكسس مسار ملف (imagepath)، والصورة نفسها تُنقل إلى القاعدة فقط إن وُجد الملف "
+           "فعلًا؛ وما لم يُنقل مذكور تحت «شاذّ».",
+           "الحقول المحسوبة (إجمالي الراتب · إجمالي البدلات · الأجر اليومي · أجر الساعة) تحسبها القاعدة، "
+           "وطوبقت بقيم الأكسس."))
+
+GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,)}
+FLOAT_TOLERANCE = 1e-6
 
 
 def clean_value(value: Any, kind: str) -> Any:
@@ -72,10 +137,39 @@ def clean_value(value: Any, kind: str) -> Any:
         return bool(value)
     if kind == INT:
         return None if value is None else int(value)
+    if kind == POSITIVE:
+        return int(value) if value not in (None, "") and int(value) > 0 else None
+    if kind == FLOAT:
+        return None if value is None else float(value)
+    if kind == DATE:
+        if value is None:
+            return None
+        return value.date() if isinstance(value, dt.datetime) else value
     if value is None:
         return None
     text = " ".join(str(value).split())
     return text or None
+
+
+_PHOTO_MAGIC = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG\r\n\x1a\n",), "image/bmp": (b"BM",),
+                "image/gif": (b"GIF87a", b"GIF89a")}
+
+
+def read_photo(path_text: str | None) -> tuple[bytes | None, str | None, str | None]:
+    """(المحتوى، النوع، سبب عدم النقل) لمسار صورة من الأكسس — يُقرأ الملف فقط إن وُجد فعلًا وكان صورة."""
+    if not path_text:
+        return None, None, None
+    path = Path(path_text)
+    try:
+        if not path.is_file():
+            return None, None, f"الملف غير موجود: {path_text}"
+        data = path.read_bytes()
+    except OSError as exc:
+        return None, None, f"تعذّرت قراءة الملف ({exc.__class__.__name__}): {path_text}"
+    for mime, magics in _PHOTO_MAGIC.items():
+        if any(data.startswith(m) for m in magics):
+            return data, mime, None
+    return None, None, f"الملف ليس صورة معروفة: {path_text}"
 
 
 @dataclass
@@ -107,12 +201,21 @@ class ImportResult:
 
 def _read(source: Source, m: TableMap, result: TableResult) -> list[dict[str, Any]]:
     """صفوف الأكسس منظَّفة، بالسجلّات الشاذّة معلَّمة (لا يُسقط سجلّ)."""
-    raw = source.rows(m.access_table, [m.key] + [f.access for f in m.fields], m.key)
+    extra = [a for a, _c in m.computed]
+    raw = source.rows(m.access_table, [m.key] + [f.access for f in m.fields] + extra, m.key)
     rows: list[dict[str, Any]] = []
     seen: dict[str, Any] = {}
     for values in raw:
         row = {m.key: int(values[0])}
+        for access, value in zip(extra, values[1 + len(m.fields):]):
+            row[f"__{access}"] = value                     # للمطابقة فقط (لا يُكتب)
         for f, value in zip(m.fields, values[1:]):
+            if f.kind == PHOTO:
+                data, mime, problem = read_photo(clean_value(value, TEXT))
+                row[f.column], row[f"{f.column}_mime"] = data, mime
+                if problem:
+                    result.anomalies.append(f"السجلّ {row[m.key]}: الصورة لم تُنقل — {problem}")
+                continue
             row[f.column] = clean_value(value, f.kind)
         if m.unique_text:
             text = row.get(m.unique_text)
@@ -131,8 +234,22 @@ def _read(source: Source, m: TableMap, result: TableResult) -> list[dict[str, An
     return rows
 
 
+def _check_refs(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult) -> None:  # noqa: ANN001
+    """قيمة تشير إلى سجلّ غير موجود في جدول الإعدادات ← تُنقل فارغة، وتُكتب ملاحظة (لا يسقط السجلّ)."""
+    for f in m.fields:
+        if not f.ref:
+            continue
+        known = {r["id"] for r in tx.fetch_all(f"SELECT id FROM {f.ref}")}
+        for row in rows:
+            value = row.get(f.column)
+            if value is not None and value not in known:
+                row[f.column] = None
+                result.anomalies.append(f"السجلّ {row[m.key]}: {f.access} = {value} غير موجود في {f.ref} ← فارغ")
+
+
 def _import_table(tx, audit: AuditService, m: TableMap, rows: list[dict[str, Any]],  # noqa: ANN001 - Tx
                   result: TableResult) -> None:
+    _check_refs(tx, m, rows, result)
     cols = m.columns
     select = ", ".join(cols)
     current = {r[m.key]: r for r in tx.fetch_all(f"SELECT {select} FROM {m.table}")}
@@ -184,8 +301,22 @@ def _reconcile(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult)
     for row in present:
         for c in cols:
             if stored[row[m.key]][c] != row[c]:
-                result.diffs.append(f"السجلّ {row[m.key]}، الحقل {c}: الأكسس «{row[c]}» ≠ PostgreSQL "
-                                    f"«{stored[row[m.key]][c]}»")
+                result.diffs.append(f"السجلّ {row[m.key]}، الحقل {c}: الأكسس «{_short(row[c])}» ≠ PostgreSQL "
+                                    f"«{_short(stored[row[m.key]][c])}»")
+    if m.computed:                       # الحقول المحسوبة: قيمة الأكسس = حساب القاعدة
+        calc = {r[m.key]: r for r in tx.fetch_all(
+            f"SELECT {m.key}, {', '.join(c for _a, c in m.computed)} FROM {m.table}")}
+        for row in present:
+            for access, column in m.computed:
+                mine, theirs = calc[row[m.key]][column], row.get(f"__{access}")
+                if mine is None and theirs in (None, 0) or (mine is not None and theirs is not None
+                                                             and abs(float(mine) - float(theirs)) <= FLOAT_TOLERANCE):
+                    continue
+                result.diffs.append(f"السجلّ {row[m.key]}، المحسوب {column}: الأكسس «{theirs}» ≠ PostgreSQL «{mine}»")
+
+
+def _short(value: Any) -> Any:
+    return f"<{len(value)} بايت>" if isinstance(value, (bytes, bytearray, memoryview)) else value
 
 
 def run_import(db: Database, source: Source, maps: Sequence[TableMap], copy: SourceCopy | None = None,
@@ -230,7 +361,7 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
         lines.append(f"| {t.mapping.title} (`{t.mapping.table}`) | `{t.mapping.access_table}` | {t.access_count} | "
                      f"{t.inserted} | {t.updated} | {t.unchanged} | {'✓' if t.ok else '✗'} |")
     for t in result.tables:
-        notes = ([f"- شاذّ: {a}" for a in t.anomalies] + [f"- فرق: {d}" for d in t.diffs]
+        notes = ([f"- ملاحظة: {n}" for n in t.mapping.notes] + [f"- شاذّ: {a}" for a in t.anomalies] + [f"- فرق: {d}" for d in t.diffs]
                  + ([f"- أرقام في البرنامج ليست في الأكسس (تُركت): {t.extra_in_pg}"] if t.extra_in_pg else []))
         if notes:
             lines += ["", f"## {t.mapping.title}", *notes]
@@ -238,5 +369,5 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
     return path
 
 
-__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "GROUPS", "DataImportError", "ImportResult", "TableResult",
+__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
            "run_import", "clean_value", "write_report"]
