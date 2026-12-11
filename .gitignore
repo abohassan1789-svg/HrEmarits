@@ -1,0 +1,30 @@
+# بيانات العمل الحقيقية — لا تُرفع إلى مستودع عامّ
+Rev1/
+import_reports/
+design_review/
+*.accdb
+*.laccdb
+*.mdb
+تقرير المشتريات_*.pdf
+
+# ملفّات مؤقّتة
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+*.log
+
+# ملفّات الاتصال والأسرار
+connection*.json
+*.env
+.env
+
+# نسخة الأكسس الثانية (بيانات عمل حقيقية)
+Rev2/
+rev2/
+build/
+release/
+installer/version_info.txt
+
+# مستخرجات دراسة الأكسس (فيها كود الأكسس الأصلي بما فيه كلمة مرور ثابتة) — محلّية فقط
+study_extract/

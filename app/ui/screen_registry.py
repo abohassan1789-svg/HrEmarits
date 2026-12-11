@@ -1,0 +1,63 @@
+"""ربط مفتاح الشاشة (``target_code`` في ``permission_registry``) بالدالة التي تبنيها — كما في Itec.
+
+كلّ شاشة تُفتح في نافذة مستقلّة مكبَّرة. والشاشة التي ليست لها دالة هنا بعدُ تظهر في القائمة
+(إن كانت لك صلاحية عليها) وتعرض رسالة «هذه الشاشة قيد الإنشاء».
+حاليًّا: شاشات النظام والصلاحيات والنسخ الاحتياطي؛ وتُضاف شاشات الموارد البشرية هنا واحدةً بعد أخرى.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from PySide6.QtWidgets import QWidget
+
+ScreenFactory = Callable[[], QWidget]
+
+
+def _users() -> QWidget:
+    from app.ui.screens.users_screen import UsersScreen
+
+    return UsersScreen()
+
+
+def _roles() -> QWidget:
+    from app.ui.screens.roles_screen import RolesScreen
+
+    return RolesScreen()
+
+
+def _user_permissions() -> QWidget:
+    from app.ui.screens.user_permissions_screen import UserPermissionsScreen
+
+    return UserPermissionsScreen()
+
+
+def _login_logs() -> QWidget:
+    from app.ui.screens.login_logs_screen import LoginLogsScreen
+
+    return LoginLogsScreen()
+
+
+def _audit_log() -> QWidget:
+    from app.ui.screens.audit_log_screen import AuditLogScreen
+
+    return AuditLogScreen()
+
+
+def _backup() -> QWidget:
+    from app.ui.screens.backup_screen import BackupManagementScreen
+
+    return BackupManagementScreen()
+
+
+SCREEN_FACTORIES: dict[str, ScreenFactory] = {
+    # النظام والصلاحيات (منقول من أحمد نور / Itec)
+    "users": _users,
+    "roles": _roles,
+    "user_permissions": _user_permissions,
+    "login_logs": _login_logs,
+    "audit_log": _audit_log,
+    # النسخ الاحتياطي (منقول من أحمد نور)
+    "backup": _backup,
+    # شاشات الموارد البشرية تُضاف هنا واحدةً بعد أخرى (المرحلة 5) — وما لم يُبنَ بعدُ يظهر «قيد الإنشاء».
+}

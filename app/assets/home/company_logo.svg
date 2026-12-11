@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 112 500 176" direction="ltr" style="direction:ltr">
+ <g transform="translate(70,130) skewX(-12)">
+  <rect x="0" y="0" width="110" height="110" rx="18" fill="#137A38"/>
+  <rect x="14" y="14" width="82" height="82" rx="12" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+ </g>
+ <text x="113" y="205" text-anchor="middle" style="font-family:'Segoe UI','Arial',sans-serif;font-weight:800;font-size:44px" fill="#fff">&lt;/&gt;</text>
+ <text x="200" y="198" style="font-family:'Segoe UI Black','Arial Black','Segoe UI',sans-serif;font-weight:900;font-size:62px" fill="#0F6B30">A-H <tspan fill="#2FA35A">CODE</tspan></text>
+ <rect x="202" y="216" width="302" height="6" rx="3" fill="#C9A227"/>
+ <text x="504" y="262" text-anchor="end" style="font-family:'Segoe UI','Tahoma',sans-serif;font-weight:800;font-size:24px" fill="#475569">للحلول البرمجية</text>
+</svg>
