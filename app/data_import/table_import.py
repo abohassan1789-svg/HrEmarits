@@ -176,9 +176,27 @@ DEDUCTIONS_MAP = TableMap(
            "خصم لموظف غير موجود في ملف الموظفين بالأكسس (محذوف) لا يُنقل، ويُذكر تحت «لم يُنقل» "
            "(قرار المستخدم 2026-12-11)."))
 
+# السلف (المرحلة 5): TBSOLF ← hr.advances بالقاموس 3-2. الموظف = emp_id. الشاشة بخانة «مبلغ السلفة» وحدها (قرار
+# المستخدم 2026-12-11)، و«أخرى» تُنقل كما هي إلى other_amount (صفر في البرنامج) ليبقى الإجماليّ مطابقًا لـ TTsolfa.
+ADVANCES_MAP = TableMap(
+    "TBSOLF", "hr.advances", "السلف", "سلفة",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("date123", "entry_date", DATE),
+     FieldMap("emp_id", "employee_id", INT, "hr.employees", required=True, skip_orphans=True),
+     FieldMap("amount", "amount", FLOAT),
+     FieldMap("other", "other_amount", FLOAT),
+     FieldMap("Notes", "notes")),
+    unique_text=None,
+    computed=(("TTsolfa", "total_amount"), ("month123", "month"), ("year123", "year"), ("TMY", "month_year")),
+    notes=("الموظف يُنقل من emp_id (حقل واحد بدل Code_id و emp_id — القرار 1).",
+           "الشاشة بخانة «مبلغ السلفة» وحدها (قرار المستخدم 2026-12-11)؛ و«أخرى» تُنقل كما هي، "
+           "و«إجمالي السلفة» والشهر والسنة و«شهر-سنة» تحسبها القاعدة، وطوبقت بقيم الأكسس.",
+           "سلفة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
+           "(قرار المستخدم 2026-12-11)."))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
                                            "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
-                                           "deductions": (DEDUCTIONS_MAP,)}
+                                           "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
