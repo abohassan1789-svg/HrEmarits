@@ -227,7 +227,7 @@ class SettingsScreen(BaseScreen):
             row.addWidget(self.deduct_yes)
             row.addWidget(self.deduct_no)
             row.addStretch(1)
-            grid.addWidget(label("الخصم", required=True), 3, 0)
+            grid.addWidget(label("الخصم"), 3, 0)          # اختياري كالأكسس
             grid.addLayout(row, 3, 1)
         grid.setColumnStretch(1, 1)
 

@@ -8,7 +8,7 @@ FTYP3in · Fginsia · FStatues · FTYPAG).
 * **القيمة المستعملة لا تُحذف**، وتظهر رسالة بعدد ما يستعملها (الموظفون، أو الأجازات لنوع الأجازة) — تطوير:
   في الأكسس كان الحذف يفشل برسالة «تأكد من البيانات». ويمكن تعديل اسمها.
 * **أنواع الأجازات:** زيادةً «تخصم من الراتب / لا تخصم من الراتب» (``is_deducted`` / ``is_not_deducted``) —
-  خياران متعاكسان كزرّي الأكسس z1 و z2 (اختيار أحدهما يُلغي الآخر)، ويُشترط اختيار أحدهما عند الحفظ.
+  خياران متعاكسان كزرّي الأكسس z1 و z2 (اختيار أحدهما يُلغي الآخر)، والاختيار **اختياري** كالأكسس (قرار المستخدم 2026-12-11): دون اختيار = الحقلان «لا».
 * **البحث بأيّ جزء من الاسم** في القاعدة كلّها، والقائمة صفحات (أوّل 300 + «عرض المزيد»).
 * كلّ عملية بصلاحيتها ``set.<الشاشة>.*``، وكلّ إضافة وتعديل وحذف في سجلّ التعديلات، وحماية التعديل المتزامن
   (``row_version``)، والمرفقات تُحذف مع السجلّ في المعاملة نفسها — كأحمد نور.
@@ -161,11 +161,9 @@ class SettingsService:
             raise BusinessError(f"{self.screen.name_label} أطول من المسموح ({limit} حرفًا).")
         clean: dict[str, Any] = {"name": name}
         if self.screen.has_deduction:
-            deduct = data.get("is_deducted")
-            if deduct is None:
-                raise BusinessError("اختر: «تخصم من الراتب» أو «لا تخصم من الراتب».")
-            clean["is_deducted"] = bool(deduct)
-            clean["is_not_deducted"] = not bool(deduct)               # متعاكسان كزرّي الأكسس z1 و z2
+            deduct = data.get("is_deducted")                     # True / False / None (لم يُختر — كالأكسس)
+            clean["is_deducted"] = deduct is True
+            clean["is_not_deducted"] = deduct is False              # متعاكسان كزرّي الأكسس z1 و z2
         return clean
 
     def _check_name(self, tx, name: str, exclude_id: int | None) -> None:  # noqa: ANN001 - Tx

@@ -5,7 +5,7 @@
   والصلاحيات، والمرفقات تُحذف مع السجلّ.
 * الشاشة: الأزرار حسب الصلاحيات، وجديد ← حفظ، وتعديل، وحذف، والاستعمال، والبحث بأيّ جزء من الاسم، وأوّل 300 +
   «عرض المزيد»، ونافذة F1، وتصدير إكسل، والمرفقات.
-* أنواع الأجازات: «تخصم / لا تخصم من الراتب» متعاكسان، والاختيار إجباري.
+* أنواع الأجازات: «تخصم / لا تخصم من الراتب» متعاكسان، والاختيار اختياري كالأكسس.
 
 كلّها على قاعدة مؤقّتة في خادم الاختبار (لا تمسّ HrEmarats).
 """
@@ -215,8 +215,6 @@ def test_screen_new_edit_delete_and_usage(env, target):
     assert screen.mode == "new" and screen.name.isEnabled()
     screen.name.setText("الأولى")
     if screen.deduct_yes is not None:
-        screen.save()
-        assert any("تخصم من الراتب" in s for s in shown) and screen.mode == "new"     # الاختيار إجباري
         screen.deduct_yes.setChecked(True)
     screen.save()
     assert shown[-1] == "saved" and screen.mode == "view"
@@ -259,11 +257,12 @@ def test_leave_type_deduction_options(env):
     service = SettingsService("leave_types", db)
     paid = service.create({"name": "إجازة مدفوعة (براتب)", "is_deducted": True})
     sick = service.create({"name": "مرضية", "is_deducted": False})
-    with pytest.raises(BusinessError, match="تخصم من الراتب"):
-        service.create({"name": "إدارية", "is_deducted": None})
+    unset = service.create({"name": "إدارية", "is_deducted": None})              # دون اختيار: مسموح كالأكسس
     rows = {r["id"]: r for r in db.fetch_all("SELECT id, is_deducted, is_not_deducted FROM hr.leave_types")}
     assert (rows[paid]["is_deducted"], rows[paid]["is_not_deducted"]) == (True, False)   # متعاكسان (z1 / z2)
     assert (rows[sick]["is_deducted"], rows[sick]["is_not_deducted"]) == (False, True)
+    assert (rows[unset]["is_deducted"], rows[unset]["is_not_deducted"]) == (False, False)
+    service.delete(unset)
     legacy = db.fetch_value("INSERT INTO hr.leave_types (name) VALUES ('قديمة') RETURNING id")   # كالأكسس: لا هذا ولا ذاك
     screen = ss.LeaveTypesScreen()
     assert [r["deduction_text"] for r in screen.table.rows] == ["تخصم", "لا تخصم", ""]
@@ -278,6 +277,10 @@ def test_leave_type_deduction_options(env):
     assert not screen.deduct_no.isChecked()
     screen.save()
     assert service.get(legacy)["deduction_text"] == "تخصم"
+    screen.new_record()                                                      # من الشاشة دون اختيار: يُحفظ
+    screen.name.setText("دون اختيار")
+    screen.save()
+    assert env["shown"][-1] == "saved" and service.get(screen.current_id)["deduction_text"] == ""
     screen.close()
 
 
