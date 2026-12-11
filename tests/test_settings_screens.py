@@ -176,7 +176,7 @@ def test_permissions(env, target):
     assert screen.current_id == rid
     assert not screen.new_button.isEnabled() and not screen.edit_button.isEnabled()
     assert not screen.delete_button.isEnabled() and not screen.export_button.isEnabled()
-    assert screen.lookup_button.isEnabled() and screen.attach_button.isEnabled()      # المرفقات: عرض
+    assert screen.lookup_button.isEnabled() and not screen.attach_button.isEnabled()  # بلا «المرفقات» لا تُفتح
     screen.close()
     login_with(db, [], username="u2")                                        # دون «عرض»
     with pytest.raises(PermissionDenied):

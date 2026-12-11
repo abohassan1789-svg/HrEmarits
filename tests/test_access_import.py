@@ -60,7 +60,7 @@ def test_import_settings_keeps_ids_and_reconciles(db, tmp_path):
     assert [a["action"] for a in audit] == ["create"] * 3
     assert "TBDepart" in audit[0]["details"]["extra"]["source"]
     report = result.report_path.read_text(encoding="utf-8")
-    assert "✓ نُقل واعتُمد" in report and "| الأقسام (`hr.departments`) | `TBDepart` | 3 | 3 | 0 | 0 | ✓ |" in report
+    assert "✓ نُقل واعتُمد" in report and "| الأقسام (`hr.departments`) | `TBDepart` | 3 | 3 | 0 | 0 | 0 | ✓ |" in report
 
 
 def test_rerun_updates_only_changes(db):
@@ -169,7 +169,7 @@ def test_import_employees_with_reconcile_and_report(db, tmp_path):
     assert rows[1]["total_salary"] == 3500 and rows[1]["daily_wage"] == pytest.approx(3500 / 30)
     assert any("Dept-id = 9" in a for a in t.anomalies)
     report = result.report_path.read_text(encoding="utf-8")
-    assert "ScanCode" in report and "| الموظفون (`hr.employees`) | `tbInformation` | 3 | 3 | 0 | 0 | ✓ |" in report
+    assert "ScanCode" in report and "| الموظفون (`hr.employees`) | `tbInformation` | 3 | 3 | 0 | 0 | 0 | ✓ |" in report
     # إعادة النقل: لا تغيير؛ والصورة غير الموجودة تُذكر ولا تُنقل
     again = run_import(db, employees_source(str(tmp_path / "ليست موجودة.png")), (EMPLOYEES_MAP,))
     assert again.tables[0].updated == 1 and any("الملف غير موجود" in a for a in again.tables[0].anomalies)

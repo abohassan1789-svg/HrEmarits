@@ -25,8 +25,11 @@ SCREEN_ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("delete_all", "حذف الكلّ", "Delete All"),
     ("print", "طباعة", "Print"),
     ("export", "تصدير", "Export"),
-    # المرحلة 8-ب (2026-12-02): إضافة مرفقات (صور و PDF) إلى السجلّ؛ والعرض والتنزيل بـ«عرض»، والحذف بـ«حذف».
-    ("attach", "إرفاق", "Attach"),
+    # المرفقات (صور و PDF): **بلا هذه الصلاحية لا تُفتح المرفقات أصلًا** (قرار المستخدم 2026-12-11)؛ ومعها العرض
+    # والتنزيل والإضافة، والحذف يحتاج «حذف» أيضًا.
+    ("attach", "المرفقات", "Attachments"),
+    # التسجيل الجماعي (الغياب الجماعي، صرف مكافأة جماعي، …) صلاحية مستقلّة عن «إضافة» (قرار المستخدم 2026-12-11).
+    ("bulk", "تسجيل جماعي", "Bulk Entry"),
 )
 
 REPORT_ACTIONS: tuple[tuple[str, str, str], ...] = (
@@ -104,9 +107,11 @@ SECTIONS: tuple[Section, ...] = (
     )),
     Section("trx", "الحركات", "Transactions", "🔁", groups=(
         Group(None, (
-            Target("absences", "الغيابات", "Absences", icon="🚫", actions=(*_MASTER, "print", "export", "attach")),
+            Target("absences", "الغيابات", "Absences", icon="🚫",
+                   actions=(*_MASTER, "print", "export", "attach", "bulk")),
             Target("overtime", "الإضافي", "Overtime", icon="⏱", actions=(*_MASTER, "print", "export", "attach")),
-            Target("bonuses", "المكافآت", "Bonuses", icon="🎁", actions=(*_MASTER, "print", "export", "attach")),
+            Target("bonuses", "المكافآت", "Bonuses", icon="🎁",
+                   actions=(*_MASTER, "print", "export", "attach", "bulk")),
             Target("deductions", "الخصومات", "Deductions", icon="➖", actions=(*_MASTER, "print", "export", "attach")),
             Target("advances", "السلف", "Advances", icon="💵", actions=(*_MASTER, "print", "export", "attach")),
             Target("leaves", "الأجازات", "Leaves", icon="🏖", actions=(*_MASTER, "print", "export", "attach")),

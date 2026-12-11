@@ -3,7 +3,8 @@
 * ``TableMap``: جدول الأكسس ← جدول ``hr``، وحقوله بالقاموس المعتمد (``DATA_DICTIONARY.md``) ونوع كلّ حقل.
 * التنظيف كما تفعل الشاشة عند الحفظ: النصّ تُحذف مسافاته الزائدة، و«نعم/لا» الفارغ = لا.
 * **السجلّات الشاذّة** (اسم فارغ أو مكرَّر) تُنقل بعلامة واضحة، ويُكتب بها تقرير — ولا يُسقط سجلّ أبدًا
-  (حتى لا تنقطع إشارة إليه من جدول آخر).
+  (حتى لا تنقطع إشارة إليه من جدول آخر). الاستثناء الوحيد: حركة لموظف محذوف من الأكسس (``skip_orphans``) لا تُنقل
+  وتُذكر في التقرير سطرًا سطرًا (قرار المستخدم 2026-12-11 في المكافآت).
 * كلّ سجلّ أُضيف أو تغيّر يُكتب في سجلّ التعديلات («نقل من الأكسس»)، والعدّاد التلقائي يُضبط بعد أكبر رقم.
 * المطابقة بعد النقل (في المعاملة نفسها): العدد، ثم كلّ سجلّ حقلًا حقلًا؛ وأيّ فرق = تراجع عن النقل كلّه.
 """
@@ -36,6 +37,7 @@ class FieldMap:
     kind: str = TEXT
     ref: str | None = None           # جدول الإعدادات الذي يشير إليه (القيمة غير الموجودة فيه ← فارغ + ملاحظة)
     required: bool = False           # لا يقبل الفراغ (مثل الموظف في الحركات): القيمة الناقصة توقف النقل برسالة
+    skip_orphans: bool = False       # مع required: السجلّ الذي يشير إلى غير موجود لا يُنقل ويُذكر في التقرير
 
 
 @dataclass(frozen=True)
@@ -144,8 +146,23 @@ ABSENCES_MAP = TableMap(
            "القيمة والشهر والسنة و«شهر-سنة» تحسبها القاعدة من الأجر والأيام والتاريخ، وطوبقت بقيم الأكسس.",
            "الأجر اليومي يُنقل كما سُجِّل في كلّ قيد (لا من راتب الموظف الحالي)."))
 
+# المكافآت (المرحلة 5): Tbmokafaat ← hr.bonuses بالقاموس 3-2. الموظف = emp_id (و Code_id الرقم نفسه).
+BONUSES_MAP = TableMap(
+    "Tbmokafaat", "hr.bonuses", "المكافآت", "مكافأة",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("date123", "entry_date", DATE),
+     FieldMap("emp_id", "employee_id", INT, "hr.employees", required=True, skip_orphans=True),
+     FieldMap("Amount", "amount", FLOAT),
+     FieldMap("Notes", "notes")),
+    unique_text=None,
+    computed=(("month123", "month"), ("year123", "year"), ("TMY", "month_year")),
+    notes=("الموظف يُنقل من emp_id (حقل واحد بدل Code_id و emp_id — القرار 1).",
+           "الشهر والسنة و«شهر-سنة» تحسبها القاعدة من التاريخ، وطوبقت بقيم الأكسس.",
+           "مكافأة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
+           "(قرار المستخدم 2026-12-11)."))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
-                                           "absences": (ABSENCES_MAP,)}
+                                           "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
@@ -197,6 +214,7 @@ class TableResult:
     updated: int = 0
     unchanged: int = 0
     extra_in_pg: list[Any] = field(default_factory=list)      # أرقام في PostgreSQL ليست في الأكسس (تُترك)
+    skipped: list[str] = field(default_factory=list)          # سجلّات لم تُنقل (موظف محذوف — skip_orphans)
     anomalies: list[str] = field(default_factory=list)
     diffs: list[str] = field(default_factory=list)
 
@@ -257,6 +275,19 @@ def _check_refs(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult
         if not f.ref:
             continue
         known = {r["id"] for r in tx.fetch_all(f"SELECT id FROM {f.ref}")}
+        if f.required and f.skip_orphans:
+            kept = []
+            for row in rows:
+                value = row.get(f.column)
+                if value is not None and value in known:
+                    kept.append(row)
+                    continue
+                details = " · ".join(f"{c} = {_short(row.get(c))}" for c in (x.column for x in m.fields)
+                                     if c != f.column and row.get(c) is not None)
+                result.skipped.append(f"السجلّ {row[m.key]}: {f.access} = {value} غير موجود في {f.ref} "
+                                      f"(محذوف من الأكسس) ← لم يُنقل [{details}]")
+            rows[:] = kept
+            continue
         for row in rows:
             value = row.get(f.column)
             if f.required and (value is None or value not in known):
@@ -332,6 +363,12 @@ def _reconcile(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult)
         for row in present:
             for access, column in m.computed:
                 mine, theirs = calc[row[m.key]][column], row.get(f"__{access}")
+                if isinstance(mine, str) or isinstance(theirs, str):        # «شهر-سنة» نصّ
+                    if (mine or None) == (str(theirs).strip() if theirs is not None else None):
+                        continue
+                    result.diffs.append(f"السجلّ {row[m.key]}، المحسوب {column}: الأكسس «{theirs}» ≠ PostgreSQL "
+                                        f"«{mine}»")
+                    continue
                 if mine is None and theirs in (None, 0) or (mine is not None and theirs is not None
                                                              and abs(float(mine) - float(theirs)) <= FLOAT_TOLERANCE):
                     continue
@@ -379,12 +416,14 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
     if copy is not None:
         lines += [f"- الملف الأصلي (لم يُفتح): `{copy.original}`", f"- النسخة المقروءة: `{copy.copy}`",
                   f"- البصمة SHA-256: `{copy.sha256}`"]
-    lines += ["", "| الجدول | الأكسس | في الأكسس | أُضيف | حُدِّث | كما هو | المطابقة |", "|---|---|---|---|---|---|---|"]
+    lines += ["", "| الجدول | الأكسس | في الأكسس | أُضيف | حُدِّث | كما هو | لم يُنقل | المطابقة |",
+              "|---|---|---|---|---|---|---|---|"]
     for t in result.tables:
         lines.append(f"| {t.mapping.title} (`{t.mapping.table}`) | `{t.mapping.access_table}` | {t.access_count} | "
-                     f"{t.inserted} | {t.updated} | {t.unchanged} | {'✓' if t.ok else '✗'} |")
+                     f"{t.inserted} | {t.updated} | {t.unchanged} | {len(t.skipped)} | {'✓' if t.ok else '✗'} |")
     for t in result.tables:
-        notes = ([f"- ملاحظة: {n}" for n in t.mapping.notes] + [f"- شاذّ: {a}" for a in t.anomalies] + [f"- فرق: {d}" for d in t.diffs]
+        notes = ([f"- ملاحظة: {n}" for n in t.mapping.notes] + [f"- لم يُنقل: {s}" for s in t.skipped]
+                 + [f"- شاذّ: {a}" for a in t.anomalies] + [f"- فرق: {d}" for d in t.diffs]
                  + ([f"- أرقام في البرنامج ليست في الأكسس (تُركت): {t.extra_in_pg}"] if t.extra_in_pg else []))
         if notes:
             lines += ["", f"## {t.mapping.title}", *notes]
@@ -392,5 +431,5 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
     return path
 
 
-__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
+__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "ABSENCES_MAP", "BONUSES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
            "run_import", "clean_value", "write_report"]

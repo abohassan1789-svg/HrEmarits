@@ -2,7 +2,7 @@
 
 * الملف نفسه داخل القاعدة (``core.attachments``) — لا مسار ولا مجلّد.
 * صور أو PDF، وأكثر من ملف في المرّة الواحدة، والاسم المكرَّر «نسخة_1_…».
-* الصلاحيات: العرض = «عرض»، الإضافة = «إرفاق»، الحذف = «حذف» (أو «إرفاق» في شاشة بلا حذف).
+* الصلاحيات: بلا «المرفقات» لا تُفتح أصلًا؛ ومعها العرض والإضافة، والحذف = «حذف» (أو «المرفقات» في شاشة بلا حذف).
 * حذف السجلّ يحذف مرفقاته في المعاملة نفسها؛ وكلّ إضافة وحذف وملاحظة في سجلّ التعديلات.
 * زرّ «📎 المرفقات N» في صفّ الأزرار قبل «خروج» (ويسع الصفّ عند 1366)، ونافذة المرفقات.
 
@@ -174,7 +174,7 @@ def test_table_no_path_and_every_hr_target_has_attach_permission(env):
         module, screen = target.perm.split(".")
         assert "attach" in reg.find_target(module, screen).action_codes(), entity
         assert {f"{target.perm}.{a}" for a in ("view", "attach", "delete")} <= perms, entity
-    assert reg.ACTION_NAMES_AR["attach"] == "إرفاق"
+    assert reg.ACTION_NAMES_AR["attach"] == "المرفقات"
     with pytest.raises(ValueError):
         AttachmentService("biz.bank_transactions", db)                            # لا كيانات أحمد نور
 
@@ -262,20 +262,23 @@ def test_deleting_record_deletes_its_attachments(env):
 def test_permissions_view_attach_delete(env, monkeypatch):
     db, files = env["db"], env["files"]
     AttachmentService(ENTITY, db).add_files(11, [files / "صورة الإقامة.png"])
+    # بلا صلاحية «المرفقات» لا تُفتح المرفقات أصلًا (قرار المستخدم 2026-12-11) — ولو كان له «عرض» الشاشة.
     login_with(db, ["set.departments.view"], "viewer")
     service = AttachmentService(ENTITY, db)
-    assert service.can_view() and not service.can_attach() and not service.can_delete()
-    assert service.count(11) == 1 and service.content(service.list(11)[0]["id"])      # العرض والتنزيل
+    assert not service.can_view() and not service.can_attach() and not service.can_delete()
+    for call in (lambda: service.count(11), lambda: service.list(11), lambda: service.counts()):
+        with pytest.raises(PermissionDenied):
+            call()
     with pytest.raises(PermissionDenied):
         service.add_files(11, [files / "عقد العمل.pdf"])
-    with pytest.raises(PermissionDenied):
-        service.delete([service.list(11)[0]["id"]])
     login_with(db, ["set.departments.view", "set.departments.attach"], "adder")
     service = AttachmentService(ENTITY, db)
+    assert service.can_view() and service.can_attach() and not service.can_delete()
+    assert service.count(11) == 1 and service.content(service.list(11)[0]["id"])      # العرض والتنزيل
     service.add_files(11, [files / "عقد العمل.pdf"])
     with pytest.raises(PermissionDenied):                                     # الحذف يحتاج «حذف»
         service.delete([service.list(11)[0]["id"]])
-    # شاشة لا حذف فيها: الحذف بـ«إرفاق»
+    # شاشة لا حذف فيها: الحذف بـ«المرفقات»
     monkeypatch.setitem(att.TARGETS, ENTITY, AttachTarget(ENTITY, "set.departments", "قسم", has_delete=False))
     no_delete = AttachmentService(ENTITY, db)
     assert no_delete.delete_code() == "set.departments.attach"
@@ -344,17 +347,21 @@ def test_screen_button_count_dialog_and_delete_note(env):
     assert env["service"].count(11) == 0 and screen.current_id is None
 
 
-def test_view_only_user_can_open_but_not_add(env):
+def test_without_attach_permission_button_is_closed(env):
+    """قرار المستخدم 2026-12-11: بلا صلاحية «المرفقات» لا تُفتح المرفقات (ولو كان له «عرض» الشاشة)."""
     env["service"].add_files(11, [env["files"] / "صورة الإقامة.png"])
     login_with(env["db"], ["set.departments.view"], "viewer")
     screen = DepartmentsTestScreen(env["db"])
     screen.load(11)
-    assert screen.attach_button.isEnabled()
+    assert not screen.attach_button.isEnabled() and screen.attach_button.text() == "📎 المرفقات"
+    assert "صلاحية «المرفقات»" in screen.attach_button.toolTip()
+    screen.open_attachments()                                     # لا يفتح شيئًا
+    login_with(env["db"], ["set.departments.view", "set.departments.attach"], "adder")
+    screen = DepartmentsTestScreen(env["db"])
+    screen.load(11)
+    assert screen.attach_button.isEnabled() and screen.attach_button.text() == "📎 المرفقات 1"
     dialog = screen.make_attachments_dialog()
-    assert dialog.list.count() == 1 and dialog.download_all_button.isEnabled()
-    for button in (dialog.add_button, dialog.paste_button, dialog.note_button, dialog.delete_button):
-        assert not button.isEnabled()
-    assert "صلاحية «إرفاق»" in dialog.drop_zone.text()
+    assert dialog.list.count() == 1 and dialog.add_button.isEnabled() and not dialog.delete_button.isEnabled()
 
 
 def test_new_record_must_be_saved_first(env):

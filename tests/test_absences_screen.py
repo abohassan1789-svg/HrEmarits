@@ -241,6 +241,24 @@ def test_permissions(env):
     assert screen.new_button.isHidden() is False and not screen.new_button.isEnabled()
     assert not screen.bulk_button.isEnabled() and not screen.delete_button.isEnabled()
     assert not screen.export_button.isEnabled() and screen.lookup_button.isEnabled()
+    assert not screen.attach_button.isEnabled() and "صلاحية «المرفقات»" in screen.attach_button.toolTip()
+    screen.close()
+    # «إضافة» و«حفظ» لا تكفيان للغياب الجماعي: صلاحية «تسجيل جماعي» مستقلّة (قرار المستخدم 2026-12-11)
+    login_with(db, ["trx.absences.view", "trx.absences.create", "trx.absences.save"], "u2")
+    service = AbsenceService(db)
+    service.create(entry(5, 1))
+    with pytest.raises(PermissionDenied):
+        service.create_bulk(TODAY, [(7, 1)])
+    screen = screen_for(service)
+    assert screen.new_button.isEnabled() and not screen.bulk_button.isEnabled()
+    screen.open_bulk()
+    assert not hasattr(screen, "bulk_dialog")
+    screen.close()
+    login_with(db, ["trx.absences.view", "trx.absences.bulk", "trx.absences.attach"], "u3")
+    service = AbsenceService(db)
+    assert len(service.create_bulk(TODAY, [(7, 1)])) == 1
+    screen = screen_for(service)
+    assert screen.bulk_button.isEnabled() and not screen.new_button.isEnabled() and screen.attach_button.isEnabled()
     screen.close()
 
 

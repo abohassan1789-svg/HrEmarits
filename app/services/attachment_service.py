@@ -6,8 +6,9 @@
   بداية المحتوى (لا من الامتداد وحده)، والحدّ ``MAX_FILE_MB`` للملف.
 * **أكثر من ملف في المرّة الواحدة** — في معاملة واحدة: إمّا تُحفظ كلّها أو لا شيء. والاسم المكرَّر في السجلّ
   نفسه يُحفظ «نسخة_1_<الاسم>»… كما في الأكسس.
-* **الصلاحيات:** العرض والفتح والتنزيل = «عرض» الشاشة؛ الإضافة والملاحظة = «إرفاق»؛ والحذف = «حذف» الشاشة
-  (والشاشة التي لا حذف فيها — رصيد أوّل المدّة — بـ«إرفاق»).
+* **الصلاحيات:** بلا صلاحية «المرفقات» (``attach``) لا تُفتح المرفقات أصلًا (قرار المستخدم 2026-12-11)؛ ومعها و«عرض»
+  الشاشة: العرض والفتح والتنزيل والإضافة والملاحظة؛ والحذف = «حذف» الشاشة أيضًا (والشاشة التي لا حذف فيها
+  بـ«المرفقات»).
 * **سجلّ التعديلات:** كلّ إضافة وحذف وملاحظة سطر «تعديل» على السجلّ نفسه (الكيان ورقمه)، فيظهر في تاريخه.
 * حذف السجلّ يحذف مرفقاته في معاملة الحذف نفسها (``AttachmentRepository.delete_for_record`` من خدمة الشاشة).
 """
@@ -142,7 +143,12 @@ class AttachmentService:
         return self.code("delete" if self.target.has_delete else "attach")
 
     def can_view(self) -> bool:
-        return SESSION.can(self.code("view"))
+        """عرض المرفقات = «عرض» الشاشة **و**«المرفقات» (بلا صلاحية المرفقات لا تُفتح أصلًا — قرار 2026-12-11)."""
+        return SESSION.can(self.code("view")) and SESSION.can(self.code("attach"))
+
+    def _require_view(self) -> None:
+        PermissionService.require(self.code("view"))
+        PermissionService.require(self.code("attach"))
 
     def can_attach(self) -> bool:
         return SESSION.can(self.code("attach"))
@@ -152,7 +158,7 @@ class AttachmentService:
 
     # ---- القراءة -------------------------------------------------------------
     def list(self, record_id: int) -> list[dict[str, Any]]:
-        PermissionService.require(self.code("view"))
+        self._require_view()
         rows = self.repository.list_for(self.entity, int(record_id))
         for row in rows:
             row["kind_text"] = KIND_NAMES.get(row["file_kind"], row["file_kind"])
@@ -160,17 +166,17 @@ class AttachmentService:
         return rows
 
     def count(self, record_id: int) -> int:
-        PermissionService.require(self.code("view"))
+        self._require_view()
         return self.repository.count_for(self.entity, int(record_id))
 
     def counts(self) -> dict[int, int]:
         """عدد المرفقات لكلّ سجلّ في الشاشة (استعلام واحد)."""
-        PermissionService.require(self.code("view"))
+        self._require_view()
         return self.repository.counts_by_record(self.entity)
 
     def content(self, attachment_id: int) -> dict[str, Any]:
         """الملف بمحتواه (يُجلب عند الفتح أو المعاينة أو التنزيل فقط)."""
-        PermissionService.require(self.code("view"))
+        self._require_view()
         row = self.repository.get(int(attachment_id), with_content=True)
         if row is None or row["entity"] != self.entity:
             raise BusinessError("المرفق غير موجود (ربّما حذفه مستخدم آخر).")

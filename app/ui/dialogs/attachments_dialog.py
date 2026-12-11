@@ -344,7 +344,7 @@ class AttachmentsDialog(QDialog):
         self.download_all_button.setEnabled(bool(self.rows))
         self.drop_zone.setEnabled(can_attach)
         if not can_attach:
-            self.drop_zone.setText("لا تملك صلاحية «إرفاق» في هذه الشاشة — يمكنك العرض والتنزيل فقط.")
+            self.drop_zone.setText("لا تملك صلاحية «المرفقات» في هذه الشاشة.")
 
     # ---- المعاينة -------------------------------------------------------------
     def _content(self, row: dict[str, Any]) -> dict[str, Any] | None:

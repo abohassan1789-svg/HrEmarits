@@ -253,7 +253,7 @@ def test_permissions(env):
     assert not screen.new_button.isEnabled() and not screen.edit_button.isEnabled()
     assert not screen.delete_button.isEnabled() and not screen.export_button.isEnabled()
     assert not screen.print_button.isEnabled()
-    assert screen.lookup_button.isEnabled() and screen.attach_button.isEnabled()
+    assert screen.lookup_button.isEnabled() and not screen.attach_button.isEnabled()     # بلا «المرفقات»
     screen.close()
     login_with(db, [], username="u2")
     with pytest.raises(PermissionDenied):

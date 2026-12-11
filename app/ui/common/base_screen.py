@@ -332,7 +332,7 @@ class BaseScreen(QWidget):
 
     # ---- المرفقات (المرحلة 8-ب) ----------------------------------------------
     def _install_attachments(self) -> None:
-        """زرّ «📎 المرفقات (N)» في شريط الأزرار (قبل «خروج») في كلّ شاشة لها ``ATTACH_ENTITY`` وإجراء «إرفاق»."""
+        """زرّ «📎 المرفقات (N)» في شريط الأزرار (قبل «خروج») في كلّ شاشة لها ``ATTACH_ENTITY`` وإجراء «المرفقات»."""
         if not self.ATTACH_ENTITY or not self.has_action("attach"):
             return
         from app.services.attachment_service import AttachmentService
@@ -369,7 +369,7 @@ class BaseScreen(QWidget):
             "QPushButton:disabled { background:#F1F5F9; color:#CBD5E1; border-color:#E2E8F0; }")
 
     def _update_attach_button(self) -> None:
-        """العدد من خريطة الأعداد (لا استعلام عند التنقّل)؛ والزرّ يعمل في وضع العرض فقط وبصلاحية «عرض»."""
+        """العدد من خريطة الأعداد (لا استعلام عند التنقّل)؛ والزرّ يعمل في وضع العرض فقط وبصلاحيتَي «عرض» و«المرفقات»."""
         if self.attach_button is None or self.attachment_service is None:
             return
         has_record = self.current_id is not None
@@ -382,7 +382,8 @@ class BaseScreen(QWidget):
             self.attachment_count = (self._attach_counts or {}).get(int(self.current_id), 0)
         self._paint_attach_button()
         self.attach_button.setEnabled(self.mode == "view" and has_record and can_view)
-        self.attach_button.setToolTip("احفظ السجلّ أوّلًا ثم أرفق الملفات" if self.mode == "new"
+        self.attach_button.setToolTip("ليس لك صلاحية «المرفقات» في هذه الشاشة" if not can_view
+                                      else "احفظ السجلّ أوّلًا ثم أرفق الملفات" if self.mode == "new"
                                       else "المرفقات: صور و PDF محفوظة داخل قاعدة البيانات")
 
     def load_attachment_counts(self) -> None:
@@ -440,6 +441,8 @@ class BaseScreen(QWidget):
 
     def open_attachments(self) -> None:
         if self.attachment_service is None or self.current_id is None or self.mode != "view":
+            return
+        if not self.attachment_service.can_view():        # بلا صلاحية «المرفقات» لا تُفتح
             return
         self.attachments_dialog = self.make_attachments_dialog()
         self.attachments_dialog.exec()

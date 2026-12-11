@@ -225,7 +225,7 @@ class AbsencesScreen(BaseScreen):
         self.bulk_button = self._button("👥 غياب جماعي", "new", self.open_bulk)
         self.bulk_button.setStyleSheet(button_style("#6D28D9", "#5B21B6"))
         self.bulk_button.setToolTip("تسجيل غياب لأكثر من موظف مرّة واحدة (بفلتر القسم والمهنة وتشيك بوكس)")
-        self.bulk_button.setVisible(self.has_action("create"))
+        self.bulk_button.setVisible(self.has_action("bulk"))           # صلاحية مستقلّة «تسجيل جماعي»
         self.lookup_button = self._button("بحث (F1)", "refresh", self.open_lookup)
         self.lookup_button.setToolTip("نافذة البحث عن قيد غياب (F1): برقم القيد أو اسم الموظف أو الكود أو التاريخ")
         self.first_button = self._nav_button("⏮", "الأول (الأحدث)", self.go_first)
@@ -592,7 +592,7 @@ class AbsencesScreen(BaseScreen):
     def update_extra_buttons(self) -> None:
         idle = self.mode == "view"
         has_record = self.current_id is not None
-        self.bulk_button.setEnabled(idle and self.can("create") and self.can("save"))
+        self.bulk_button.setEnabled(idle and self.can("bulk"))
         self.lookup_button.setEnabled(idle and self.can("view"))
         self.print_button.setEnabled(idle and has_record and self.can("print"))
         if hasattr(self, "more_button"):
@@ -765,7 +765,7 @@ class AbsencesScreen(BaseScreen):
         return BulkAbsenceDialog(self.service, self, today=self.today)
 
     def open_bulk(self) -> None:
-        if self.mode != "view" or not (self.can("create") and self.can("save")):
+        if self.mode != "view" or not self.can("bulk"):
             return
         try:
             dialog = self.make_bulk_dialog()

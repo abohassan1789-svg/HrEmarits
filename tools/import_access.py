@@ -9,7 +9,8 @@
     python tools/import_access.py settings --target hremarats
 
 * المجموعات: ``settings`` (الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات) ·
-  ``employees`` (ملف الموظفين — بعد ``settings``) · ``absences`` (الغيابات — بعد ``employees``)؛ وتُضاف مجموعة لكلّ شاشة بعد بنائها.
+  ``employees`` (ملف الموظفين — بعد ``settings``) · ``absences`` (الغيابات — بعد ``employees``) ·
+  ``bonuses`` (المكافآت — بعد ``employees``)؛ وتُضاف مجموعة لكلّ شاشة بعد بنائها.
 * يقرأ **نسخة** من ``Rev1\\data2.accdb`` (أو ``--source``) في ``%LOCALAPPDATA%\\AHCODE_HR\\import``؛ والأصل لا يُفتح.
 * التقرير في ``import_reports\\`` (لا يُرفع إلى GitHub). رمز الخروج 0 إن نُقل وطابق، و2 إن تُرُوجِع.
 * لا يُنفّذ سكريبتات القاعدة: البرنامج نفسه يُنشئ الجداول عند فتحه (ومع الخادم المؤقّت تُنفَّذ قبل النقل).
@@ -89,8 +90,11 @@ def main(argv: list[str] | None = None) -> int:
     for t in result.tables:
         print(f"{t.mapping.title}: في الأكسس {t.access_count} · أُضيف {t.inserted} · حُدِّث {t.updated} · "
               f"كما هو {t.unchanged} · {'مطابق ✓' if t.ok else 'غير مطابق ✗'}"
+              + (f" · لم يُنقل {len(t.skipped)}" if t.skipped else "")
               + (f" · شاذّ {len(t.anomalies)}" if t.anomalies else ""))
-    print(f"✓ تمّ النقل واعتُمد ({result.rows} سجلًّا) — القاعدة: {label}")
+    skipped = sum(len(t.skipped) for t in result.tables)
+    print(f"✓ تمّ النقل واعتُمد ({result.rows} سجلًّا في الأكسس"
+          + (f"، لم يُنقل منها {skipped} — انظر التقرير" if skipped else "") + f") — القاعدة: {label}")
     print(f"التقرير: {result.report_path}")
     return 0
 
