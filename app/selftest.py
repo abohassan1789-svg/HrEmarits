@@ -79,6 +79,10 @@ def run(argv: list[str]) -> int:
         auth = AuthService(db)
         if not auth.needs_first_admin():
             return "تخطّي — القاعدة فيها مستخدمون (يُجرى هذا الفحص على قاعدة فارغة فقط)"
+        # لا يُنشأ مدير مؤقّت إلا بطلب صريح: فقاعدة العمل الجديدة الفارغة يجب أن يُنشئ صاحبها المدير الأوّل بنفسه
+        # (حدث 2026-12-11: أنشأ الفحص المدير «selftest» على HrEmarats فلم تظهر شاشة المدير الأوّل).
+        if "--selftest-temp-admin" not in sys.argv[1:]:
+            return "تخطّي — القاعدة بلا مستخدمين؛ أضف --selftest-temp-admin للفحص على قاعدة اختبار فارغة"
         pw = secrets.token_hex(8)            # مدير مؤقّت بكلمة عشوائية على قاعدة الفحص الفارغة
         auth.create_first_admin("selftest", pw, "فحص ذاتي", "المدير")
         if not auth.login("selftest", pw).ok:

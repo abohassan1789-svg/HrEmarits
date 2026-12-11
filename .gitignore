@@ -28,3 +28,10 @@ installer/version_info.txt
 
 # مستخرجات دراسة الأكسس (فيها كود الأكسس الأصلي بما فيه كلمة مرور ثابتة) — محلّية فقط
 study_extract/
+
+# النسخ الاحتياطية للقاعدة (فيها كلّ البيانات وكلمات المرور المشفّرة) — لا تُرفع أبدًا
+hrbackups/
+backup_manual_*.sql
+backup_startup_*.sql
+backup_shutdown_*.sql
+before_update_*.dump
