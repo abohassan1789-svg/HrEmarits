@@ -20,12 +20,19 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
+import base64
+
+from app.config.paths import resource_root
 from app.ui.common.invoice_print import BRAND, CORAL, CSS, NAVY, _css_string, cell_text, esc, logo_uri, stamp
+
+# شعار المنشأة «مطبخ أكل الدار الشعبي» في ترويسة الطلب (طلب المستخدم 2026-12-11) بدل شعار البرنامج.
+COMPANY_LOGO = resource_root() / "app" / "assets" / "company" / "company_logo.png"
 
 PLEDGE = ("أتعهّد أنا الموقّع أدناه بأن أباشر مهام عملي بعد عودتي من الأجازة الممنوحة لي من الشركة، وعند تأخّري "
           "أتحمّل كافّة الإجراءات النظامية المتّبعة في الشركة.")
 
 EXTRA_CSS = f"""
+.hd img.co {{ width: auto; height: 74px; padding: 4px 8px; }}
 h3 {{ color: {NAVY}; font-size: 14px; margin: 12px 0 6px; border-right: 4px solid {CORAL}; padding-right: 8px; }}
 p.pl {{ margin: 8px 0 4px; line-height: 1.9; font-size: 12px; }}
 .ln {{ display: flex; gap: 14px; align-items: flex-end; margin: 9px 0 0; font-size: 12px; }}
@@ -59,6 +66,15 @@ class LeaveRequestPrint:
     brand: str = BRAND
 
 
+def company_logo_uri() -> str:
+    """شعار المنشأة مدمجًا في الصفحة (وإن لم يوجد الملف: شعار البرنامج)."""
+    try:
+        data = base64.b64encode(COMPANY_LOGO.read_bytes()).decode("ascii")
+    except OSError:
+        return ""
+    return f"data:image/png;base64,{data}"
+
+
 def _line(*parts: str) -> str:
     """سطر توقيعات: نصّ يليه خطّ منقّط (``…``)."""
     return "<div class=ln>" + "".join(f"<span>{esc(p)}</span><i></i>" for p in parts) + "</div>"
@@ -68,8 +84,9 @@ def build_leave_request_html(doc: LeaveRequestPrint) -> str:
     when = doc.printed_at or dt.datetime.now()
     footer_title = f"طلب أجازة رقم {doc.number}"
     footer = f"طُبع بواسطة: {doc.printed_by} — {stamp(when)}  |  {doc.brand} — {footer_title}  |  صفحة "
-    logo = logo_uri()
-    img = f"<img src='{logo}' alt=''>" if logo else ""
+    company = company_logo_uri()
+    logo = company or logo_uri()
+    img = f"<img{' class=co' if company else ''} src='{logo}' alt=''>" if logo else ""
     head = (f"<div class=hd>{img}<div><h1>طلب أجازة</h1><small>{esc(doc.date)} — {esc(doc.brand)}</small></div>"
             f"<div class=sp></div><div class=no>رقم {esc(doc.number)}</div></div>")
     cards = "".join(f"<div><span>{esc(label)}</span>{esc(cell_text(value))}</div>" for label, value in doc.employee_cards)
@@ -101,4 +118,4 @@ def build_leave_request_html(doc: LeaveRequestPrint) -> str:
             "</body></html>")
 
 
-__all__ = ["LeaveRequestPrint", "build_leave_request_html", "PLEDGE"]
+__all__ = ["LeaveRequestPrint", "build_leave_request_html", "company_logo_uri", "COMPANY_LOGO", "PLEDGE"]

@@ -103,6 +103,12 @@ def test_window_builds_with_itec_layout(window):
     assert hp.COMPANY_LOGO.exists() and not window.home_page.logo_view.is_placeholder
     assert window.home_page.logo_view._natural_size().width() == 500
     assert window.findChild(type(window.page_title), "railBrand").text() == APP_NAME
+    # شعار المنشأة أعلى الشريط الأخضر فوق اسم البرنامج (اختيار المستخدم 2026-12-11: المكان 2)
+    assert mw.COMPANY_LOGO.exists() and window.company_logo is not None
+    logo = window.company_logo.findChild(type(window.page_title), "railLogo")
+    assert not logo.pixmap().isNull() and logo.pixmap().deviceIndependentSize().height() == mw.COMPANY_LOGO_HEIGHT
+    brand = window.findChild(type(window.page_title), "railBrand")
+    assert window.company_logo.geometry().bottom() < brand.geometry().top()
 
 
 def test_rail_has_home_every_section_and_logout(window):

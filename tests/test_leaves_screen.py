@@ -367,6 +367,7 @@ def test_screen_edit_export_print_lookup_delete(env):
     page = screen.print_html()
     assert "طلب أجازة" in page and "محمد جيشان محمد شهيم" in page and "784190011" in page and "الهند" in page
     assert "يعبأ من قبل الرئيس المباشر" in page and "اعتماد السيد المدير العام" in page
+    assert "class=co src='data:image/png;base64," in page                          # شعار المنشأة في الترويسة
     doc = screen.print_document()
     assert (doc.balance, doc.last_leave, doc.granted_days, doc.actual_start, doc.hire_date) == (
         "78", "01/07/2026", "3", "14/09/2026", "16/07/2023")                       # آخر أجازة = السابقة

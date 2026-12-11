@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor
+from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import APP_NAME, APP_SUBTITLE, APP_TITLE
+from app.config.paths import resource_root
 from app.security.session import SESSION
 from app.services.auth_service import AuthService
 from app.services.navigation_service import CanFn, find_item, menu_tree, view_code
@@ -44,6 +45,9 @@ from app.ui.common.user_header import UserHeader
 from app.ui.screen_registry import SCREEN_FACTORIES, ScreenFactory
 
 HOME = "home"
+# شعار المنشأة «مطبخ أكل الدار الشعبي» على بطاقة بيضاء أعلى الشريط الأخضر (اختيار المستخدم 2026-12-11: المكان 2).
+COMPANY_LOGO = resource_root() / "app" / "assets" / "company" / "company_logo.png"
+COMPANY_LOGO_HEIGHT = 92
 RAIL_WIDTH = 220
 TOP_BAR_HEIGHT = 66
 POPUP_WIDTH = 340
@@ -59,6 +63,8 @@ EDITING_MODES = ("new", "edit")
 
 _RAIL_STYLE = f"""
 QFrame#rail {{ background:{GREEN_DARK}; }}
+QFrame#railLogoCard {{ background:#FFFFFF; border-radius:10px; }}
+QLabel#railLogo {{ background:transparent; }}
 QLabel#railBrand {{ color:#FFFFFF; font-size:22px; font-weight:900; background:transparent; padding:4px 0 2px 0; }}
 QLabel#railSub {{ color:#BBF7D0; font-size:13px; font-weight:800; background:transparent; padding-bottom:6px; }}
 QScrollArea#railScroll, QWidget#railHost {{ background:transparent; border:none; }}
@@ -177,6 +183,10 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(rail)
         layout.setContentsMargins(10, 12, 10, 10)
         layout.setSpacing(4)
+        self.company_logo = self._build_company_logo()
+        if self.company_logo is not None:
+            layout.addWidget(self.company_logo)
+            layout.addSpacing(4)
         brand = QLabel(APP_NAME)
         brand.setObjectName("railBrand")
         brand.setAlignment(Qt.AlignCenter)
@@ -224,6 +234,26 @@ class MainWindow(QMainWindow):
         self.logout_button = self._make_logout_button()
         layout.addWidget(self.logout_button)
         return rail
+
+    def _build_company_logo(self) -> QFrame | None:
+        """بطاقة بيضاء فيها شعار المنشأة (حادّ على الشاشات عالية الدقّة)؛ ودون الملف لا بطاقة."""
+        pixmap = QPixmap(str(COMPANY_LOGO)) if COMPANY_LOGO.exists() else QPixmap()
+        if pixmap.isNull():
+            return None
+        ratio = max(1.0, self.devicePixelRatioF())
+        scaled = pixmap.scaledToHeight(int(COMPANY_LOGO_HEIGHT * ratio), Qt.SmoothTransformation)
+        scaled.setDevicePixelRatio(ratio)
+        card = QFrame()
+        card.setObjectName("railLogoCard")
+        row = QVBoxLayout(card)
+        row.setContentsMargins(6, 6, 6, 6)
+        label = QLabel()
+        label.setObjectName("railLogo")
+        label.setPixmap(scaled)
+        label.setAlignment(Qt.AlignCenter)
+        label.setToolTip("مطبخ أكل الدار الشعبي")
+        row.addWidget(label)
+        return card
 
     def _section_button(self, sec: dict) -> QPushButton:
         tip = sec["title"] + (" — قريبًا" if sec["coming_soon"] else f" — {sec['count']} شاشة")
