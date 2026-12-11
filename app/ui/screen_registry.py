@@ -2,7 +2,7 @@
 
 كلّ شاشة تُفتح في نافذة مستقلّة مكبَّرة. والشاشة التي ليست لها دالة هنا بعدُ تظهر في القائمة
 (إن كانت لك صلاحية عليها) وتعرض رسالة «هذه الشاشة قيد الإنشاء».
-حاليًّا: شاشات النظام والصلاحيات والنسخ الاحتياطي؛ وتُضاف شاشات الموارد البشرية هنا واحدةً بعد أخرى.
+حاليًّا: شاشات النظام والصلاحيات والنسخ الاحتياطي وشاشات الإعدادات الستّ؛ وتُضاف شاشات الموارد البشرية هنا واحدةً بعد أخرى.
 """
 
 from __future__ import annotations
@@ -50,6 +50,17 @@ def _backup() -> QWidget:
     return BackupManagementScreen()
 
 
+def _settings(target: str) -> ScreenFactory:
+    """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
+
+    def factory() -> QWidget:
+        from app.ui.screens.settings_screens import SCREEN_CLASSES
+
+        return SCREEN_CLASSES[target]()
+
+    return factory
+
+
 SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     # النظام والصلاحيات (منقول من أحمد نور / Itec)
     "users": _users,
@@ -59,5 +70,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "audit_log": _audit_log,
     # النسخ الاحتياطي (منقول من أحمد نور)
     "backup": _backup,
-    # شاشات الموارد البشرية تُضاف هنا واحدةً بعد أخرى (المرحلة 5) — وما لم يُبنَ بعدُ يظهر «قيد الإنشاء».
+    # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
+    **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
+                                                 "employee_statuses", "leave_types")},
+    # شاشات الموارد البشرية الأخرى تُضاف هنا واحدةً بعد أخرى (المرحلة 5) — وما لم يُبنَ بعدُ يظهر «قيد الإنشاء».
 }
