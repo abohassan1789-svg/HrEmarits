@@ -135,7 +135,10 @@ def test_save_edit_with_calculations_audit_and_version(env):
     assert row["daily_wage"] == pytest.approx(3500 / 30) and row["hourly_wage"] == pytest.approx(3500 / 30 / 10)
     assert row["department_name"] == "الإدارة - M" and row["status_name"] == "نشط"
     assert row["leave_balance_days"] == 135 and row["service_months"] == 54 and row["row_version"] == 1
-    service.update(eid, data("خالد مجمل", work_hours=0, basic_salary="1,200"), expected_version=1)
+    with pytest.raises(BusinessError, match="الشهر الحالي أو الشهر القادم"):          # تغيّر الأساسي دون اختيار الشهر
+        service.update(eid, data("خالد مجمل", work_hours=0, basic_salary="1,200"), expected_version=1, today=TODAY)
+    service.update(eid, data("خالد مجمل", work_hours=0, basic_salary="1,200"), expected_version=1,
+                   salary_apply="current", today=TODAY)
     row = service.get(eid, TODAY)
     assert row["full_name"] == "خالد مجمل" and row["hourly_wage"] is None and row["row_version"] == 2
     assert row["basic_salary"] == 1200
@@ -343,7 +346,10 @@ def test_screen_navigation_and_display(env):
     screen.go_first()
     assert screen.code_field.text() == str(ids["خالد سعيد"])
     assert screen.refs["department_id"].currentText() == "الإدارة - M"
-    assert screen.total_card.value.text() == "3,500.00" and screen.daily_card.value.text() == "116.67"
+    assert screen.current_card.value.text() == "1,000.00" and screen.total_field.text() == "3,500.00"
+    assert screen.current_card.note.text() == "إجمالي الراتب 3,500.00 · اليومي 116.67"
+    assert screen.current_card.title.text() == f"الراتب الأساسي الساري (من {dt.date.today():%m/%Y})"
+    assert screen.upcoming_card.value.text() == "—" and screen.bottom_tabs.tabText(1) == "📜 سجلّ الراتب (1)"
     assert screen.hourly_card.value.text() == "11.67" and screen.balance_card.value.text() == "135 يومًا"
     status = screen.doc_fields["id"]["status"].text()
     assert "سارية" in status and screen.doc_fields["residence"]["status"].text() == "—"
@@ -367,7 +373,7 @@ def test_screen_new_save_edit_and_live_checks(env):
     assert screen.warning.isHidden()
     screen.money["basic_salary"].setText("2000")
     screen.money["housing_allowance"].setText("1,000")
-    assert screen.total_field.text() == "3,000.00" and screen.daily_card.value.text() == "100.00"
+    assert screen.total_field.text() == "3,000.00" and "اليومي 100.00" in screen.current_card.note.text()
     screen.refs["department_id"].set_value(2)
     screen.hire_date.set_value(dt.date(2026, 10, 5))
     assert screen.balance_card.value.text() == "5 يومًا"

@@ -59,6 +59,11 @@ class Totals:
     emp_amount: float = 0.0      # ④ قيمة إضافي الموظف المختار
 
 
+def same_month(a: dt.date | None, b: dt.date | None) -> bool:
+    """نفس الشهر والسنة — الأجر اليومي للقيد من راتب شهره (سجلّ الراتب، قرار المستخدم 27)."""
+    return a is not None and b is not None and (a.year, a.month) == (b.year, b.month)
+
+
 def overtime_amount(day_wage: Any, days: Any) -> float:
     """القيمة كالأكسس: ``countHour * AggerHour`` (عدد الأيام × أجر اليوم)."""
     return float(day_wage or 0) * float(days or 0)
@@ -124,10 +129,10 @@ class OvertimeService:
     def next_entry_no(self) -> int:
         return self.repository.next_entry_no()
 
-    def employee(self, employee_id: int) -> dict[str, Any] | None:
+    def employee(self, employee_id: int, on_date: dt.date | None = None) -> dict[str, Any] | None:
         """الموظف المختار: الاسم والقسم والمهنة و**الأجر اليومي الحالي** (يُنسخ إلى القيد)."""
         self._require("view")
-        return self.repository.employee(int(employee_id))
+        return self.repository.employee(int(employee_id), on_date=on_date)
 
     def overtime_on(self, on_date: dt.date | None, employee_ids: Iterable[int] | None = None) -> dict[int, float]:
         """من له إضافي مسجَّل في التاريخ نفسه ← أيامه (تحذير التكرار)."""
@@ -154,10 +159,10 @@ class OvertimeService:
 
     # ---- الإضافي الجماعي: النافذة -------------------------------------------------
     def candidates(self, filters: dict[str, Any] | None = None, offset: int = 0,
-                   limit: int | None = PAGE_SIZE) -> list[dict[str, Any]]:
+                   limit: int | None = PAGE_SIZE, on_date: dt.date | None = None) -> list[dict[str, Any]]:
         """موظفو نافذة «إضافي جماعي»: فلاتر القسم والمهنة والبحث (الكود أو الرقم الوظيفي أو أيّ جزء من الاسم)."""
         self._require("view")
-        return self.repository.candidates(filters, offset, limit)
+        return self.repository.candidates(filters, offset, limit, on_date=on_date)
 
     def candidates_count(self, filters: dict[str, Any] | None = None) -> int:
         self._require("view")
@@ -228,8 +233,9 @@ class OvertimeService:
                 "days": self._days(data.get("days")),
                 "notes": self._notes(data.get("notes"))}
 
-    def _wage(self, tx, employee_id: int, overtime_type: str) -> float:  # noqa: ANN001 - Tx
-        row = self.repository.employee(employee_id, ex=tx)
+    def _wage(self, tx, employee_id: int, overtime_type: str, on_date: dt.date) -> float:  # noqa: ANN001 - Tx
+        """أجر اليوم: 0 «للرصيد»، وإلا الأجر اليومي من راتب تاريخ القيد (سجلّ الراتب)."""
+        row = self.repository.employee(employee_id, ex=tx, on_date=on_date)
         if row is None:
             raise BusinessError("الموظف المختار غير موجود — اضغط «تحديث» واختر من جديد.")
         return type_wage(overtime_type, row["daily_wage"])
@@ -254,7 +260,7 @@ class OvertimeService:
         clean = self._clean(data)
         with self.db.atomic() as tx:
             self._lock(tx)
-            clean["day_wage"] = self._wage(tx, clean["employee_id"], clean["overtime_type"])
+            clean["day_wage"] = self._wage(tx, clean["employee_id"], clean["overtime_type"], clean["entry_date"])
             if clean["entry_no"] is None:
                 clean["entry_no"] = self.repository.next_entry_no(ex=tx)
             else:
@@ -281,9 +287,10 @@ class OvertimeService:
                 clean["entry_no"] = current["entry_no"]
             else:
                 self._check_entry_no(tx, clean["entry_no"], overtime_id)
-            # أجر اليوم يبقى كما سُجِّل، إلا إذا تغيّر الموظف أو النوع ← يُحسب من جديد (كالأكسس عند اختيارهما).
-            if clean["employee_id"] != current["employee_id"] or clean["overtime_type"] != current["overtime_type"]:
-                clean["day_wage"] = self._wage(tx, clean["employee_id"], clean["overtime_type"])
+            # أجر اليوم يبقى كما سُجِّل، إلا إذا تغيّر الموظف أو النوع (كالأكسس عند اختيارهما) أو شهر القيد.
+            if (clean["employee_id"] != current["employee_id"] or clean["overtime_type"] != current["overtime_type"]
+                    or not same_month(clean["entry_date"], current["entry_date"])):
+                clean["day_wage"] = self._wage(tx, clean["employee_id"], clean["overtime_type"], clean["entry_date"])
             changed = self.repository.update(overtime_id, clean, ex=tx, expected_version=expected_version)
             self.guard.ensure(tx, changed, expected_version, entity=ENTITY, entity_id=overtime_id)
             after = self.repository.snapshot(overtime_id, ex=tx)
@@ -331,7 +338,7 @@ class OvertimeService:
         ids: list[int] = []
         with self.db.atomic() as tx:
             self._lock(tx)
-            employees = self.repository.employees([e for e, _d in clean_lines], ex=tx)
+            employees = self.repository.employees([e for e, _d in clean_lines], ex=tx, on_date=on_date)
             missing = [e for e, _d in clean_lines if e not in employees]
             if missing:
                 raise BusinessError(f"موظفون غير موجودين (الكود {', '.join(map(str, missing))}) — اضغط «تحديث».")
@@ -358,14 +365,15 @@ class BulkCandidateSource:
 
     def __init__(self, service: OvertimeService) -> None:
         self.service = service
+        self.on_date: dt.date | None = None          # تاريخ الإضافي: الأجر اليومي من راتب شهره
 
     def fetch(self, filters: dict[str, Any] | None = None, offset: int = 0,
               limit: int | None = None) -> list[dict[str, Any]]:
-        return self.service.candidates(filters, offset, limit or self.page_size)
+        return self.service.candidates(filters, offset, limit or self.page_size, on_date=self.on_date)
 
     def count(self, filters: dict[str, Any] | None = None) -> int:
         return self.service.candidates_count(filters)
 
 
-__all__ = ["OvertimeService", "BulkCandidateSource", "Totals", "overtime_amount", "type_wage", "days_text", "PERM",
+__all__ = ["OvertimeService", "BulkCandidateSource", "Totals", "overtime_amount", "type_wage", "same_month", "days_text", "PERM",
            "ENTITY", "TYPES", "TYPE_BALANCE", "TYPE_SALARY", "FIRST_PAGE", "MORE_STEP", "PLAIN_COLUMNS"]

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 import pytest
@@ -167,12 +168,17 @@ def test_import_employees_with_reconcile_and_report(db, tmp_path):
     assert rows[1]["photo"] == png_bytes() and rows[1]["photo_mime"] == "image/png"
     assert rows[4]["department_id"] is None and rows[4]["profession_id"] == 10       # المهنة 10 موجودة
     assert rows[1]["total_salary"] == 3500 and rows[1]["daily_wage"] == pytest.approx(3500 / 30)
+    # سجلّ الراتب (قرار المستخدم 27): أوّل سجلّ لكلّ موظف منقول = راتبه من 01/01/2020
+    history = db.fetch_all("SELECT employee_id, effective_from, basic_salary FROM hr.salary_history ORDER BY 1")
+    assert [(h["employee_id"], h["effective_from"]) for h in history] == [(i, dt.date(2020, 1, 1)) for i in (1, 4, 7)]
+    assert history[0]["basic_salary"] == rows[1]["basic_salary"]
     assert any("Dept-id = 9" in a for a in t.anomalies)
     report = result.report_path.read_text(encoding="utf-8")
     assert "ScanCode" in report and "| الموظفون (`hr.employees`) | `tbInformation` | 3 | 3 | 0 | 0 | 0 | ✓ |" in report
     # إعادة النقل: لا تغيير؛ والصورة غير الموجودة تُذكر ولا تُنقل
     again = run_import(db, employees_source(str(tmp_path / "ليست موجودة.png")), (EMPLOYEES_MAP,))
     assert again.tables[0].updated == 1 and any("الملف غير موجود" in a for a in again.tables[0].anomalies)
+    assert db.fetch_value("SELECT count(*) FROM hr.salary_history") == 3                 # لا سجلّ مكرَّر
     assert db.fetch_value("INSERT INTO hr.employees (full_name) VALUES ('جديد') RETURNING id") == 8
 
 

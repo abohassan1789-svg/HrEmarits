@@ -302,13 +302,26 @@ class BulkOvertimeDialog(QDialog):
 
     def _on_date_changed(self, *_args) -> None:
         self._refresh_on_date()
-        self._paint()
+        self._refresh_selected_wages()
+        self.reload()                       # الأجر اليومي من راتب شهر التاريخ (سجلّ الراتب)
 
     def _refresh_on_date(self) -> None:
+        self.source.on_date = self.date.value()
         try:
             self.on_date = self.service.overtime_on(self.date.value())
         except Exception:  # noqa: BLE001 - التنبيه للعرض فقط
             self.on_date = {}
+
+    def _refresh_selected_wages(self) -> None:
+        """المحدَّدون خارج الصفحة المعروضة: أجرهم من راتب شهر التاريخ الجديد (للإجماليات)."""
+        if not self.selected:
+            return
+        try:
+            rows = self.source.fetch({"ids": sorted(self.selected)}, 0, len(self.selected))
+        except Exception:  # noqa: BLE001 - العرض فقط؛ الحفظ يحسب الأجر في القاعدة
+            return
+        for row in rows:
+            self.known[int(row["id"])] = row
 
     # ---- الجدول -------------------------------------------------------------------
     def default_value(self) -> float | None:

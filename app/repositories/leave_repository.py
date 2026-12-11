@@ -33,7 +33,7 @@ _SELECT = ("SELECT a.id, a.entry_no, a.entry_date, a.employee_id, a.leave_type_i
            "a.type_is_not_deducted, a.ticket_obtained, a.ticket_status, a.daily_wage, a.deduction_amount, a.hire_date, "
            "a.balance_before, a.balance_after, a.overtime_balance_days, a.month, a.year, a.month_year, a.row_version, "
            "t.name AS leave_type_name, e.full_name AS employee_name, e.employee_no, e.id_number, "
-           "e.hire_date AS employee_hire_date, e.daily_wage AS employee_daily_wage, "
+           "e.hire_date AS employee_hire_date, hr.daily_wage_on(e.id, a.entry_date) AS employee_daily_wage, "
            "d.name AS department_name, p.name AS profession_name, n.name AS nationality_name")
 _JOINS = (" FROM hr.leaves a JOIN hr.employees e ON e.id = a.employee_id"
           " LEFT JOIN hr.leave_types t ON t.id = a.leave_type_id"
@@ -127,13 +127,16 @@ class LeaveRepository:
             "AND id <> COALESCE(%s, -1) AND (start_date < %s OR (start_date = %s AND id < COALESCE(%s, 2147483647))) "
             "ORDER BY start_date DESC, id DESC LIMIT 1", [employee_id, leave_id, start, start, leave_id])
 
-    def employee(self, employee_id: int, ex: Executor | None = None) -> dict[str, Any] | None:
+    def employee(self, employee_id: int, ex: Executor | None = None,
+                 on_date: dt.date | None = None) -> dict[str, Any] | None:
+        """والأجر اليومي في ``on_date`` (تاريخ القيد — سجلّ الراتب) إن أُعطي، وإلا الساري اليوم."""
+        wage, params = ("hr.daily_wage_on(e.id, %s::date) AS daily_wage", [on_date]) if on_date else ("e.daily_wage", [])
         return self._x(ex).fetch_one(
-            "SELECT e.id, e.employee_no, e.full_name, e.daily_wage, e.hire_date, e.id_number, "
+            f"SELECT e.id, e.employee_no, e.full_name, {wage}, e.hire_date, e.id_number, "
             "d.name AS department_name, p.name AS profession_name, n.name AS nationality_name "
             "FROM hr.employees e LEFT JOIN hr.departments d ON d.id = e.department_id "
             "LEFT JOIN hr.professions p ON p.id = e.profession_id "
-            "LEFT JOIN hr.nationalities n ON n.id = e.nationality_id WHERE e.id = %s", [employee_id])
+            "LEFT JOIN hr.nationalities n ON n.id = e.nationality_id WHERE e.id = %s", [*params, employee_id])
 
     def leave_types(self, ex: Executor | None = None) -> list[dict[str, Any]]:
         return self._x(ex).fetch_all(

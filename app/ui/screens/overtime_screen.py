@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QGridLayout, QGro
 
 from app.security.session import SESSION
 from app.services.overtime_service import (FIRST_PAGE, MORE_STEP, TYPE_BALANCE, TYPES, OvertimeService, Totals,
-                                           days_text, overtime_amount, type_wage)
+                                           days_text, overtime_amount, same_month, type_wage)
 from app.services.employee_lookup import EMPLOYEE_COLUMNS, employee_source
 from app.services.tafqit import amount_in_words
 from app.ui.common import html_print, messages
@@ -241,6 +241,7 @@ class OvertimeScreen(BaseScreen):
         self.entry_no.setValidator(QIntValidator(1, 2_147_483_647, self))
         self.entry_date = NullableDateEdit()
         self.entry_date.dateChanged.connect(self._live_checks)
+        self.entry_date.dateChanged.connect(self._on_entry_date_changed)
         self.employee = self._employee_field()
         self.employee.changed.connect(self._on_form_employee)
         self.department = self._readonly(QLineEdit())
@@ -573,7 +574,7 @@ class OvertimeScreen(BaseScreen):
         row = None
         if employee_id is not None:
             try:
-                row = self.service.employee(int(employee_id))
+                row = self.service.employee(int(employee_id), self.entry_date.value())
             except Exception as exc:  # noqa: BLE001
                 messages.show_error(self, "تعذّر تحميل الموظف", exc)
         self.form_employee = row
@@ -591,6 +592,16 @@ class OvertimeScreen(BaseScreen):
             return
         self._refresh_wage()
 
+    def _on_entry_date_changed(self, *_args) -> None:
+        """تغيّر التاريخ إلى شهر آخر ← أجر اليوم من راتب ذلك الشهر (قرار المستخدم 27)."""
+        if self._filling or self.mode not in ("new", "edit") or self.employee.value() is None:
+            return
+        try:
+            self.form_employee = self.service.employee(int(self.employee.value()), self.entry_date.value())
+        except Exception:  # noqa: BLE001 - العرض فقط؛ الحفظ يحسب الأجر في القاعدة
+            return
+        self._refresh_wage()
+
     def _refresh_wage(self) -> None:
         """أجر اليوم كالأكسس: «إضافة للرصيد» ← 0، وإلا الأجر اليومي للموظف؛ وفي التعديل بالموظف والنوع نفسيهما
         يبقى أجر القيد كما سُجِّل."""
@@ -600,7 +611,8 @@ class OvertimeScreen(BaseScreen):
         if kind is None or employee_id is None or self.form_employee is None:
             self.day_wage.setText(fmt_money(0) if kind == TYPE_BALANCE else "")
         elif (self.mode == "edit" and record.get("employee_id") == employee_id
-              and record.get("overtime_type") == kind):
+              and record.get("overtime_type") == kind
+              and same_month(record.get("entry_date"), self.entry_date.value())):
             self.day_wage.setText(fmt_money(record.get("day_wage")))          # أجر القيد كما سُجِّل
         else:
             self.day_wage.setText(fmt_money(type_wage(kind, self.form_employee.get("daily_wage"))))

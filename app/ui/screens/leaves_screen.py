@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QGridL
 
 from app.security.session import SESSION
 from app.services.employee_lookup import EMPLOYEE_COLUMNS, employee_source
+from app.services.absence_service import same_month
 from app.services.leave_service import (FIRST_PAGE, MORE_STEP, TICKET_NO, TICKET_YES, Balance, LeaveService, Totals,
                                         days_text, leave_days, salary_flags)
 from app.ui.common import html_print, messages
@@ -278,6 +279,7 @@ class LeavesScreen(BaseScreen):
         self.entry_no.setValidator(QIntValidator(1, 2_147_483_647, self))
         self.entry_date = NullableDateEdit()
         self.entry_date.dateChanged.connect(self._live_checks)
+        self.entry_date.dateChanged.connect(self._on_entry_date_changed)
         self.employee = self._employee_field()
         self.employee.changed.connect(self._on_form_employee)
         self.department = self._readonly(QLineEdit())
@@ -680,7 +682,7 @@ class LeavesScreen(BaseScreen):
         row = None
         if employee_id is not None:
             try:
-                row = self.service.employee(int(employee_id))
+                row = self.service.employee(int(employee_id), self.entry_date.value())
             except Exception as exc:  # noqa: BLE001
                 messages.show_error(self, "تعذّر تحميل الموظف", exc)
         self.form_employee = row
@@ -688,11 +690,10 @@ class LeavesScreen(BaseScreen):
         self.profession.setText((row or {}).get("profession_name") or "")
         record = self.current_record or {}
         if self.mode == "edit" and record.get("employee_id") == employee_id:
-            self.hire_date.setText(fmt_date(record.get("hire_date")))        # كما سُجِّلا مع القيد
-            self.daily_wage.setText(fmt_money(record.get("daily_wage")))
+            self.hire_date.setText(fmt_date(record.get("hire_date")))        # كما سُجِّل مع القيد
         else:
             self.hire_date.setText(fmt_date((row or {}).get("hire_date")))
-            self.daily_wage.setText(fmt_money((row or {}).get("daily_wage")) if row else "")
+        self._show_wage()
         if employee_id is not None:                      # اختيار الموظف يفلتر القائمة عليه تلقائيًّا
             self.set_filter_employee(int(employee_id), self.employee.record())
         else:
@@ -705,12 +706,36 @@ class LeavesScreen(BaseScreen):
         self._set_salary(*salary_flags(self._type_row(self.leave_type.currentData())))
         self._live_checks()
 
+    def _keeps_recorded_wage(self) -> bool:
+        record = self.current_record or {}
+        return (self.mode == "edit" and record.get("employee_id") == self.employee.value()
+                and same_month(record.get("entry_date"), self.entry_date.value()))
+
+    def _show_wage(self) -> None:
+        """الأجر اليومي: في التعديل بالموظف وشهر القيد نفسيهما ← كما سُجِّل؛ وإلا من راتب شهر القيد (سجلّ الراتب)."""
+        record = self.current_record or {}
+        row = self.form_employee
+        if self._keeps_recorded_wage():
+            self.daily_wage.setText(fmt_money(record.get("daily_wage")))
+        else:
+            self.daily_wage.setText(fmt_money(row.get("daily_wage")) if row else "")
+        self._live_checks()
+
+    def _on_entry_date_changed(self, *_args) -> None:
+        if self._filling or self.mode not in ("new", "edit") or self.employee.value() is None:
+            return
+        try:
+            self.form_employee = self.service.employee(int(self.employee.value()), self.entry_date.value())
+        except Exception:  # noqa: BLE001 - العرض فقط؛ الحفظ يحسب الأجر في القاعدة
+            return
+        self._show_wage()
+
     def _current_hire_and_wage(self) -> tuple[dt.date | None, Any]:
         record = self.current_record or {}
-        if self.mode == "edit" and record.get("employee_id") == self.employee.value():
-            return record.get("hire_date"), record.get("daily_wage")
         row = self.form_employee or {}
-        return row.get("hire_date"), row.get("daily_wage")
+        hire = (record.get("hire_date") if self.mode == "edit" and record.get("employee_id") == self.employee.value()
+                else row.get("hire_date"))
+        return hire, (record.get("daily_wage") if self._keeps_recorded_wage() else row.get("daily_wage"))
 
     def _preview_balance(self) -> Balance | None:
         """الرصيد كما سيُحفظ: في التعديل دون تغيير ما يُبنى عليه ← المحفوظ؛ وإلا يُحسب من جديد."""

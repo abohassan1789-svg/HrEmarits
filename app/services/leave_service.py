@@ -27,6 +27,7 @@ from typing import Any
 
 from app.database.db import Database, get_db
 from app.repositories.leave_repository import PLAIN_COLUMNS, LeaveRepository
+from app.services.absence_service import same_month
 from app.services.attachment_service import TARGETS, delete_record_attachments
 from app.services.audit_service import AuditService
 from app.services.concurrency import ConcurrencyGuard
@@ -178,10 +179,10 @@ class LeaveService:
     def next_entry_no(self) -> int:
         return self.repository.next_entry_no()
 
-    def employee(self, employee_id: int) -> dict[str, Any] | None:
+    def employee(self, employee_id: int, on_date: dt.date | None = None) -> dict[str, Any] | None:
         """الموظف المختار: الاسم والقسم والمهنة و**الأجر اليومي وتاريخ التعيين الحاليّان** (يُنسخان إلى القيد)."""
         self._require("view")
-        return self.repository.employee(int(employee_id))
+        return self.repository.employee(int(employee_id), on_date=on_date)
 
     def leave_types(self) -> list[dict[str, Any]]:
         self._require("view")
@@ -300,12 +301,14 @@ class LeaveService:
                      type_is_not_deducted=bool(kind["is_not_deducted"]))
         return kind
 
-    def _apply_employee(self, tx, clean: dict[str, Any]) -> None:  # noqa: ANN001 - Tx
-        row = self.repository.employee(clean["employee_id"], ex=tx)
+    def _apply_employee(self, tx, clean: dict[str, Any], wage_only: bool = False) -> None:  # noqa: ANN001 - Tx
+        """الأجر اليومي من راتب تاريخ القيد (سجلّ الراتب — قرار المستخدم 27)، وتاريخ التعيين من ملف الموظف."""
+        row = self.repository.employee(clean["employee_id"], ex=tx, on_date=clean["entry_date"])
         if row is None:
             raise BusinessError("الموظف المختار غير موجود — اضغط «تحديث» واختر من جديد.")
         clean["daily_wage"] = float(row["daily_wage"] or 0)
-        clean["hire_date"] = row["hire_date"]
+        if not wage_only:
+            clean["hire_date"] = row["hire_date"]
 
     def _apply_balance(self, tx, clean: dict[str, Any], exclude_id: int | None) -> None:  # noqa: ANN001 - Tx
         b = self._balance(tx, clean["employee_id"], clean["entry_date"], clean["leave_type_id"], clean["start_date"],
@@ -367,6 +370,8 @@ class LeaveService:
                 self._apply_employee(tx, clean)
             else:
                 clean["daily_wage"], clean["hire_date"] = current["daily_wage"], current["hire_date"]
+                if not same_month(clean["entry_date"], current["entry_date"]):     # شهر آخر ← أجر راتب شهره
+                    self._apply_employee(tx, clean, wage_only=True)
             # الرصيدان يُعاد حسابهما إن تغيّر ما يُبنى عليه؛ وإلا يبقيان كما حُفظا.
             if any(clean[k] != current[k] for k in BALANCE_KEYS):
                 self._apply_balance(tx, clean, leave_id)

@@ -53,6 +53,11 @@ class Totals:
     emp_amount: float = 0.0      # ④ قيمة غياب الموظف المختار
 
 
+def same_month(a: dt.date | None, b: dt.date | None) -> bool:
+    """نفس الشهر والسنة — الأجر اليومي للقيد من راتب شهره (سجلّ الراتب، قرار المستخدم 27)."""
+    return a is not None and b is not None and (a.year, a.month) == (b.year, b.month)
+
+
 def absence_amount(daily_wage: Any, days: Any) -> float:
     """قيمة الغياب كالأكسس: ``aggrday * count5iab``."""
     return float(daily_wage or 0) * float(days or 0)
@@ -113,10 +118,10 @@ class AbsenceService:
     def next_entry_no(self) -> int:
         return self.repository.next_entry_no()
 
-    def employee(self, employee_id: int) -> dict[str, Any] | None:
+    def employee(self, employee_id: int, on_date: dt.date | None = None) -> dict[str, Any] | None:
         """الموظف المختار: الاسم والقسم والمهنة و**الأجر اليومي الحالي** (يُنسخ إلى القيد)."""
         self._require("view")
-        return self.repository.employee(int(employee_id))
+        return self.repository.employee(int(employee_id), on_date=on_date)
 
     def absences_on(self, on_date: dt.date | None, employee_ids: Iterable[int] | None = None) -> dict[int, float]:
         """من له غياب مسجَّل في التاريخ نفسه ← أيامه (تحذير التكرار)."""
@@ -143,10 +148,10 @@ class AbsenceService:
 
     # ---- الغياب الجماعي: النافذة -------------------------------------------------
     def candidates(self, filters: dict[str, Any] | None = None, offset: int = 0,
-                   limit: int | None = PAGE_SIZE) -> list[dict[str, Any]]:
+                   limit: int | None = PAGE_SIZE, on_date: dt.date | None = None) -> list[dict[str, Any]]:
         """موظفو نافذة «الغياب الجماعي»: فلاتر القسم والمهنة والبحث (الكود أو الرقم الوظيفي أو أيّ جزء من الاسم)."""
         self._require("view")
-        return self.repository.candidates(filters, offset, limit)
+        return self.repository.candidates(filters, offset, limit, on_date=on_date)
 
     def candidates_count(self, filters: dict[str, Any] | None = None) -> int:
         self._require("view")
@@ -207,8 +212,9 @@ class AbsenceService:
                 "employee_id": int(employee), "absence_days": self._days(data.get("absence_days")),
                 "notes": self._notes(data.get("notes"))}
 
-    def _wage(self, tx, employee_id: int) -> float:  # noqa: ANN001 - Tx
-        row = self.repository.employee(employee_id, ex=tx)
+    def _wage(self, tx, employee_id: int, on_date: dt.date) -> float:  # noqa: ANN001 - Tx
+        """الأجر اليومي من راتب تاريخ القيد (سجلّ الراتب)."""
+        row = self.repository.employee(employee_id, ex=tx, on_date=on_date)
         if row is None:
             raise BusinessError("الموظف المختار غير موجود — اضغط «تحديث» واختر من جديد.")
         return float(row["daily_wage"] or 0)
@@ -233,7 +239,7 @@ class AbsenceService:
         clean = self._clean(data)
         with self.db.atomic() as tx:
             self._lock(tx)
-            clean["daily_wage"] = self._wage(tx, clean["employee_id"])
+            clean["daily_wage"] = self._wage(tx, clean["employee_id"], clean["entry_date"])
             if clean["entry_no"] is None:
                 clean["entry_no"] = self.repository.next_entry_no(ex=tx)
             else:
@@ -260,9 +266,10 @@ class AbsenceService:
                 clean["entry_no"] = current["entry_no"]
             else:
                 self._check_entry_no(tx, clean["entry_no"], absence_id)
-            # الأجر يبقى كما سُجِّل، إلا إذا تغيّر الموظف ← أجر الموظف الجديد (كالأكسس عند اختيار موظف).
-            if clean["employee_id"] != current["employee_id"]:
-                clean["daily_wage"] = self._wage(tx, clean["employee_id"])
+            # الأجر يبقى كما سُجِّل، إلا إذا تغيّر الموظف (كالأكسس عند اختياره) أو شهر القيد ← أجر شهره.
+            if (clean["employee_id"] != current["employee_id"]
+                    or not same_month(clean["entry_date"], current["entry_date"])):
+                clean["daily_wage"] = self._wage(tx, clean["employee_id"], clean["entry_date"])
             changed = self.repository.update(absence_id, clean, ex=tx, expected_version=expected_version)
             self.guard.ensure(tx, changed, expected_version, entity=ENTITY, entity_id=absence_id)
             after = self.repository.snapshot(absence_id, ex=tx)
@@ -308,7 +315,7 @@ class AbsenceService:
         ids: list[int] = []
         with self.db.atomic() as tx:
             self._lock(tx)
-            employees = self.repository.employees([e for e, _d in clean_lines], ex=tx)
+            employees = self.repository.employees([e for e, _d in clean_lines], ex=tx, on_date=on_date)
             missing = [e for e, _d in clean_lines if e not in employees]
             if missing:
                 raise BusinessError(f"موظفون غير موجودين (الكود {', '.join(map(str, missing))}) — اضغط «تحديث».")
@@ -335,14 +342,15 @@ class BulkCandidateSource:
 
     def __init__(self, service: AbsenceService) -> None:
         self.service = service
+        self.on_date: dt.date | None = None          # تاريخ الغياب: الأجر اليومي من راتب شهره
 
     def fetch(self, filters: dict[str, Any] | None = None, offset: int = 0,
               limit: int | None = None) -> list[dict[str, Any]]:
-        return self.service.candidates(filters, offset, limit or self.page_size)
+        return self.service.candidates(filters, offset, limit or self.page_size, on_date=self.on_date)
 
     def count(self, filters: dict[str, Any] | None = None) -> int:
         return self.service.candidates_count(filters)
 
 
-__all__ = ["AbsenceService", "BulkCandidateSource", "Totals", "absence_amount", "days_text", "PERM", "ENTITY",
+__all__ = ["AbsenceService", "BulkCandidateSource", "Totals", "absence_amount", "same_month", "days_text", "PERM", "ENTITY",
            "FIRST_PAGE", "MORE_STEP", "PLAIN_COLUMNS"]

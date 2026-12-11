@@ -9,10 +9,15 @@
 │        القسم · المهنة · الجنسية                   │ [إجمالي الراتب][الأجر اليومي]            │
 │        نوع التعيين · الحالة · تاريخ التعيين        │ [أجر الساعة][رصيد الأجازات حتى اليوم]   │
 │        ملاحظات                                    │                                         │
-├ الوثائق والعقد ────────────────────────────────────────────────────────────────────────┤
+├ [📂 الوثائق والعقد] [📜 سجلّ الراتب (N)] ─────────────────────────────────────────────────┤
 │ الوثيقة · الرقم · البداية · النهاية · الحالة (سارية / باقٍ N يومًا / منتهية)                 │
+│ — أو — يسري من · الراتب الأساسي · الفرق · الحالة (سابق / ساري / قادم) · ملاحظة  [🗑 حذف]     │
 └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+* **تاريخ سريان الراتب الأساسي (النموذج 5 من معرض ``design_review/salary_history``، قرار المستخدم 27):** خانة «تاريخ
+  سريان الراتب» بجانب الأساسي، وعند «حفظ» وقد تغيّر الأساسي تسأل الرسالة «هل تريد تطبيق الزيادة في الشهر الحالي أم
+  الشهر القادم؟»؛ وبطاقتا «الراتب الأساسي الساري (من …)» و«القادم (من …)»، وتبويب «سجلّ الراتب» بجانب الوثائق.
 
 * **لا جدول بحث في الشاشة** (تعديل المستخدم على النموذج 1): زرّ «بحث (F1)» أو **F1** يفتح نافذة عريضة بفلاتر
   (الكود · اسم الموظف · القسم · المهنة · الجنسية) — ``EmployeeSearchDialog``.
@@ -32,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
-from PySide6.QtGui import QDoubleValidator, QImage, QIntValidator, QPixmap
+from PySide6.QtGui import QColor, QDoubleValidator, QImage, QIntValidator, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
@@ -41,15 +46,23 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QAbstractItemView,
+    QHeaderView,
+    QMessageBox,
     QPushButton,
+    QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from app.security.session import SESSION
-from app.services.employee_service import (DOCUMENTS, EXPIRED, LABELS, OK, SOON, EmployeeSearchSource,
+from app.services.employee_service import (APPLY_CURRENT, APPLY_NEXT, DOCUMENTS, EXPIRED, LABELS, OK,
+                                           SALARY_CURRENT, SALARY_UPCOMING, SOON, EmployeeSearchSource,
                                            EmployeeService, days_text, document_status, documents, leave_balance,
-                                           photo_mime)
+                                           month_start, next_month_start, photo_mime)
 from app.ui.common import html_print, messages
 from app.ui.common.base_screen import RIGHT, BaseScreen, align_form_right, export_rows_to_excel
 from app.ui.common.date_field import NullableDateEdit
@@ -66,6 +79,8 @@ STATUS_COLORS = {OK: ("#087443", "#ECFDF3", "#B7E4C7"), SOON: ("#9A3412", "#FFF7
                  EXPIRED: ("#B91C1C", "#FEF2F2", "#FECACA")}
 REFS = ("department_id", "profession_id", "nationality_id", "employment_type_id", "status_id")
 MONEY = ("basic_salary", "housing_allowance", "transport_allowance", "other_allowance")
+SALARY_STATUS_COLORS = {SALARY_CURRENT: ("#087443", "#E7F6EE"), SALARY_UPCOMING: ("#92400E", "#FFFBEB")}
+HISTORY_HEADS = ("يسري من", "الراتب الأساسي", "الفرق", "الحالة", "ملاحظة")
 EXPORT_COLUMNS = [
     ("id", "الكود"), ("serial_no", "المسلسل"), ("employee_no", "الرقم الوظيفي"), ("full_name", "اسم الموظف"),
     ("department_name", "القسم"), ("profession_name", "المهنة"), ("nationality_name", "الجنسية"),
@@ -151,6 +166,25 @@ class StatCard(QFrame):
         self.value.setText(text)
 
 
+class SalaryCard(StatCard):
+    """بطاقة راتب (النموذج 5): العنوان (من أيّ شهر)، والراتب الأساسي كبيرًا، وتحته الإجمالي والأجر اليومي."""
+
+    def __init__(self, title: str, color: str, bg: str, border: str) -> None:
+        super().__init__(title, color, bg, border)
+        self.layout().setContentsMargins(12, 4, 12, 4)
+        self.value.setStyleSheet(f"color:{color}; font-size:19px; font-weight:900; background:transparent;")
+        self.note = QLabel("")
+        self.note.setAlignment(RIGHT)
+        self.note.setStyleSheet(f"color:{TEXT_MUTED}; font-size:12px; font-weight:700; background:transparent;")
+        self.layout().addWidget(self.note)
+
+    def set_title(self, text: str) -> None:
+        self.title.setText(text)
+
+    def set_note(self, text: str) -> None:
+        self.note.setText(text)
+
+
 class EmployeesScreen(BaseScreen):
     MODULE = "emp"
     TARGET = "employees"
@@ -190,7 +224,7 @@ class EmployeesScreen(BaseScreen):
         top.addWidget(form_box, 11)                      # من اليمين: الأوّل = اليمين
         top.addWidget(salary_box, 9)
         root.addLayout(top)
-        root.addWidget(self._build_documents_box(), 1)
+        root.addWidget(self._build_bottom_tabs(), 1)
         for box in (form_box, salary_box, self.documents_box):
             align_form_right(box)
         # قائمة الشاشة الأساسية (خانة البحث والجدول) لا تظهر: تحمل أرقام الموظفين بالترتيب للتنقّل فقط.
@@ -390,29 +424,87 @@ class EmployeesScreen(BaseScreen):
         self.work_hours.setValidator(QDoubleValidator(0, 24, 2, self))
         self.work_hours.textChanged.connect(self._update_calculations)
         self.total_field = self._readonly(QLineEdit())
-        cells = [("الراتب الأساسي", self.money["basic_salary"]), ("بدل السكن", self.money["housing_allowance"]),
-                 ("بدل المواصلات", self.money["transport_allowance"]), ("أخرى", self.money["other_allowance"]),
-                 ("ساعات العمل", self.work_hours), ("إجمالي الراتب", self.total_field)]
-        for index, (title, field) in enumerate(cells):
-            r, c = divmod(index, 3)
-            grid.addWidget(self._label(title), r, c * 2)
+        self.salary_date = NullableDateEdit()
+        self.salary_date.setToolTip("اكتب أيّ تاريخ؛ وعند الحفظ — إن تغيّر الراتب الأساسي — تختار تطبيقه من أوّل الشهر "
+                                    "الحالي أو الشهر القادم")
+        date_label = self._label("تاريخ سريان الراتب")
+        date_label.setStyleSheet(f"font-weight:800; color:{WARNING_TEXT};")
+        # إجمالي الراتب في بطاقة «الساري» (النموذج 5)؛ والخانة تبقى للحساب الفوريّ دون أن تظهر في الصندوق.
+        self.total_field.setParent(box)
+        self.total_field.hide()
+        for field in (*self.money.values(), self.work_hours):
+            field.setMinimumWidth(86)
+        self.salary_date.setMinimumWidth(124)
+        cells = [(self._label("الراتب الأساسي"), self.money["basic_salary"]), (date_label, self.salary_date),
+                 (self._label("بدل السكن"), self.money["housing_allowance"]),
+                 (self._label("بدل المواصلات"), self.money["transport_allowance"]),
+                 (self._label("أخرى"), self.money["other_allowance"]), (self._label("ساعات العمل"), self.work_hours)]
+        for index, (label, field) in enumerate(cells):
+            r, c = divmod(index, 2)
+            grid.addWidget(label, r, c * 2)
             grid.addWidget(field, r, c * 2 + 1)
             grid.setColumnStretch(c * 2 + 1, 1)
         layout.addLayout(grid)
         cards = QGridLayout()
         cards.setSpacing(8)
-        self.total_card = StatCard("إجمالي الراتب", GREEN, "#F0FBF4", "#BFE6CF")
-        self.daily_card = StatCard("الأجر اليومي (÷ 30)")
+        self.current_card = SalaryCard("الراتب الأساسي الساري", GREEN, "#F0FBF4", "#BFE6CF")
+        self.upcoming_card = SalaryCard("الراتب الأساسي القادم", "#B45309", "#FFFBEB", "#FCD34D")
         self.hourly_card = StatCard("أجر الساعة")
         self.balance_card = StatCard("رصيد الأجازات حتى اليوم", "#1D4ED8", "#EFF6FF", "#BFDBFE")
-        for index, card in enumerate((self.total_card, self.daily_card, self.hourly_card, self.balance_card)):
+        for index, card in enumerate((self.current_card, self.upcoming_card, self.hourly_card, self.balance_card)):
             cards.addWidget(card, *divmod(index, 2))
         layout.addLayout(cards)
         layout.addStretch(1)
         return box
 
-    def _build_documents_box(self) -> QGroupBox:
-        box = QGroupBox("📂 الوثائق والعقد")
+    def _build_bottom_tabs(self) -> QTabWidget:
+        """تبويبا «الوثائق والعقد» و«سجلّ الراتب» (النموذج 5)."""
+        self.bottom_tabs = QTabWidget()
+        self.bottom_tabs.setDocumentMode(False)
+        # الوثائق داخل منطقة تمرير: في الشاشة الصغيرة يأخذ صندوق الراتب (والبطاقتان) حجمه كاملًا وتُمرَّر الوثائق.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(self._build_documents_box())
+        self.bottom_tabs.addTab(scroll, "📂 الوثائق والعقد")
+        self.bottom_tabs.addTab(self._build_history_page(), "📜 سجلّ الراتب")
+        return self.bottom_tabs
+
+    def _build_history_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
+        self.history_table = QTableWidget(0, len(HISTORY_HEADS))
+        self.history_table.setHorizontalHeaderLabels(list(HISTORY_HEADS))
+        self.history_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.history_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.history_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.history_table.verticalHeader().setVisible(False)
+        header = self.history_table.horizontalHeader()
+        for c in range(len(HISTORY_HEADS) - 1):
+            header.setSectionResizeMode(c, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(len(HISTORY_HEADS) - 1, QHeaderView.Stretch)
+        self.history_table.itemSelectionChanged.connect(self._update_history_buttons)
+        layout.addWidget(self.history_table, 1)
+        row = QHBoxLayout()
+        self.history_delete_button = QPushButton("🗑 حذف السجلّ المختار")
+        self.history_delete_button.setCursor(Qt.PointingHandCursor)
+        self.history_delete_button.setStyleSheet(
+            f"QPushButton {{ background:{RED}; color:#FFFFFF; border:0; border-radius:6px; padding:6px 14px; "
+            "font-weight:900; } QPushButton:disabled { background:#EAECEF; color:#AEB6C0; }")
+        self.history_delete_button.setToolTip("يحذف سجلّ الراتب المختار (لا يُحذف آخر سجلّ) — بصلاحية «تعديل»")
+        self.history_delete_button.clicked.connect(self.delete_salary_entry)
+        self.history_hint = QLabel("راتب أيّ شهر = آخر سجلّ «يسري من» قبله أو فيه")
+        self.history_hint.setStyleSheet(f"color:{TEXT_MUTED}; font-weight:700;")
+        row.addWidget(self.history_delete_button)
+        row.addWidget(self.history_hint)
+        row.addStretch(1)
+        layout.addLayout(row)
+        return page
+
+    def _build_documents_box(self) -> QWidget:
+        box = QWidget()
         self.documents_box = box
         grid = QGridLayout(box)
         grid.setContentsMargins(12, 16, 12, 8)
@@ -458,7 +550,7 @@ class EmployeesScreen(BaseScreen):
     # ---- نقاط الشاشة الأساسية ----------------------------------------------
     def editable_widgets(self) -> list[QWidget]:
         widgets: list[QWidget] = [self.serial_no, self.employee_no, self.full_name, self.phone, self.hire_date,
-                                  self.notes, self.work_hours, self.photo_button, self.photo_clear,
+                                  self.notes, self.work_hours, self.photo_button, self.photo_clear, self.salary_date,
                                   *self.refs.values(), *self.money.values()]
         for f in self.doc_fields.values():
             widgets += [w for w in (f["number"], f["start"], f["end"]) if w is not None]
@@ -494,8 +586,11 @@ class EmployeesScreen(BaseScreen):
             self.photo_data = record.get("photo")
             self.photo_changed = False
             self._show_photo()
+            current = record.get("current_salary") or {}
+            self.salary_date.set_value(current.get("effective_from"))
         finally:
             self._filling = False
+        self._fill_history(record.get("salary_history") or [])
         self._set_warning("")
         self._update_calculations()
         self._paint_all_status()
@@ -517,11 +612,95 @@ class EmployeesScreen(BaseScreen):
             self.photo_data = None
             self.photo_changed = False
             self._show_photo()
+            self.salary_date.set_value(None)
         finally:
             self._filling = False
+        self._fill_history([])
         self._set_warning("")
         self._update_calculations()
         self._paint_all_status()
+
+    # ---- سجلّ الراتب (النموذج 5) -------------------------------------------------------------
+    def _fill_history(self, rows: list[dict]) -> None:
+        self.history_rows = list(rows)
+        table = self.history_table
+        table.setRowCount(0)
+        for r, row in enumerate(rows):
+            table.insertRow(r)
+            diff = row.get("difference")
+            cells = (fmt_date(row.get("effective_from")), fmt_money(row.get("basic_salary")),
+                     "—" if diff is None else f"{diff:+,.2f}", row.get("status_text") or "", row.get("notes") or "")
+            colors = SALARY_STATUS_COLORS.get(row.get("status"))
+            for c, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignCenter if c < 4 else RIGHT)
+                if colors:
+                    item.setForeground(QColor(colors[0]))
+                    item.setBackground(QColor(colors[1]))
+                table.setItem(r, c, item)
+        self.bottom_tabs.setTabText(1, f"📜 سجلّ الراتب ({len(rows)})")
+        self._update_history_buttons()
+
+    def selected_history(self) -> dict | None:
+        rows = self.history_table.selectionModel().selectedRows() if self.history_table.selectionModel() else []
+        if not rows:
+            return None
+        index = rows[0].row()
+        return self.history_rows[index] if 0 <= index < len(self.history_rows) else None
+
+    def _update_history_buttons(self) -> None:
+        if not hasattr(self, "history_delete_button"):
+            return
+        can = (self.mode == "view" and self.current_id is not None and self.can("edit") and self.can("save")
+               and len(getattr(self, "history_rows", [])) > 1 and self.selected_history() is not None)
+        self.history_delete_button.setEnabled(can)
+
+    def delete_salary_entry(self) -> None:
+        entry = self.selected_history()
+        if entry is None or self.current_id is None or self.mode != "view":
+            return
+        text = (f"هل تريد حذف سجلّ الراتب {fmt_money(entry.get('basic_salary'))} الذي يسري من "
+                f"{fmt_date(entry.get('effective_from'))}؟")
+        if not messages.ask_yes_no(self, "حذف من سجلّ الراتب", text):
+            return
+        try:
+            self.service.delete_salary_entry(int(self.current_id), int(entry["id"]), today=self.today)
+        except Exception as exc:  # noqa: BLE001
+            messages.show_error(self, "تعذّر الحذف", exc)
+            return
+        self.load(self.current_id)
+
+    # ---- رسالة «الشهر الحالي أم القادم؟» ---------------------------------------------------
+    def choose_salary_month(self, old: float, new: float, typed: dt.date) -> str | None:
+        """رسالة قرار المستخدم 27: يعيد «الشهر الحالي» أو «الشهر القادم» أو None (إلغاء)."""
+        word = "الزيادة" if new >= old else "التعديل"
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle("تاريخ سريان الراتب الأساسي")
+        box.setText(f"الراتب الأساسي تغيّر من {fmt_money(old)} إلى {fmt_money(new)} ({new - old:+,.2f})، "
+                    f"وتاريخ السريان المكتوب {typed:%d/%m/%Y}.\n\nهل تريد تطبيق {word} في الشهر الحالي أم الشهر القادم؟")
+        current = box.addButton(f"📅 الشهر الحالي — من {month_start(typed):%d/%m/%Y}", QMessageBox.YesRole)
+        upcoming = box.addButton(f"⏭ الشهر القادم — من {next_month_start(typed):%d/%m/%Y}", QMessageBox.NoRole)
+        cancel = box.addButton("إلغاء", QMessageBox.RejectRole)
+        box.setDefaultButton(current)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        return APPLY_CURRENT if clicked is current else APPLY_NEXT if clicked is upcoming else None
+
+    def save(self) -> None:
+        """قبل الحفظ: إذا تغيّر الراتب الأساسي عن الساري تسأل الرسالة عن الشهر (والإلغاء = لا حفظ)."""
+        self.salary_apply = None
+        if self.mode == "edit" and self.current_id is not None and self.save_button.isEnabled():
+            new = parse_number(self.money["basic_salary"].text())
+            old = float((self.current_record or {}).get("basic_salary") or 0)
+            if new is not None and abs(new - old) > 0.005:
+                typed = self.salary_date.value() or self.today
+                choice = self.choose_salary_month(old, new, typed)
+                if choice is None:
+                    return
+                self.salary_apply = choice
+        super().save()
 
     def _ref_value(self, column: str) -> int | None:
         combo = self.refs[column]
@@ -551,12 +730,14 @@ class EmployeesScreen(BaseScreen):
             payload[d.end] = f["end"].value()
         if self.photo_changed:
             payload["photo"] = self.photo_data
+        payload["salary_effective_date"] = self.salary_date.value() or self.today
         return payload
 
     def save_record(self, payload: dict, record_id: Any) -> Any:
         if record_id is None:
-            return self.service.create(payload)
-        self.service.update(int(record_id), payload, expected_version=self.current_version)
+            return self.service.create(payload, today=self.today)
+        self.service.update(int(record_id), payload, expected_version=self.current_version,
+                            salary_apply=getattr(self, "salary_apply", None), today=self.today)
         return int(record_id)
 
     def delete_record(self, record_id: Any) -> None:
@@ -567,10 +748,12 @@ class EmployeesScreen(BaseScreen):
         self.code_field.setPlaceholderText("تلقائي" if mode == "new" else "")
         if mode in ("new", "edit"):
             self.full_name.setFocus()
+            self.salary_date.set_value(self.today)          # يكتب أيّ تاريخ؛ والرسالة تحدّد الشهر عند الحفظ
             self._live_checks()
         else:
             self._set_warning("")
         self.photo_clear.setEnabled(mode in ("new", "edit") and self.photo_data is not None)
+        self._update_history_buttons()
 
     def update_extra_buttons(self) -> None:
         idle = self.mode == "view"
@@ -609,11 +792,28 @@ class EmployeesScreen(BaseScreen):
             return
         total, hours = self._numbers()
         daily = total / 30
-        self.total_field.setText(fmt_money(total))
-        self.total_card.set_text(fmt_money(total))
-        self.daily_card.set_text(fmt_money(daily))
-        self.hourly_card.set_text(fmt_money(daily / hours) if hours else "—")
         record = self.current_record or {}
+        basic = parse_number(self.money["basic_salary"].text()) or 0
+        allowances = total - basic
+        self.total_field.setText(fmt_money(total))
+        current = record.get("current_salary") if self.current_id is not None else None
+        self.current_card.set_title(f"الراتب الأساسي الساري (من {current['effective_from']:%m/%Y})" if current
+                                    else "الراتب الأساسي الساري")
+        self.current_card.set_text(fmt_money(basic))
+        self.current_card.set_note(f"إجمالي الراتب {fmt_money(total)} · اليومي {fmt_money(daily)}")
+        upcoming = record.get("upcoming_salary") if self.current_id is not None else None
+        if upcoming:
+            new_basic = float(upcoming["basic_salary"])
+            self.upcoming_card.set_title(f"الراتب الأساسي القادم (من {upcoming['effective_from']:%m/%Y})")
+            self.upcoming_card.set_text(f"{fmt_money(new_basic)}  ({upcoming['difference']:+,.2f})"
+                                        if upcoming.get("difference") is not None else fmt_money(new_basic))
+            self.upcoming_card.set_note(f"إجمالي الراتب {fmt_money(new_basic + allowances)} · اليومي "
+                                        f"{fmt_money((new_basic + allowances) / 30)}")
+        else:
+            self.upcoming_card.set_title("الراتب الأساسي القادم")
+            self.upcoming_card.set_text("—")
+            self.upcoming_card.set_note("لا يوجد تغيير قادم")
+        self.hourly_card.set_text(fmt_money(daily / hours) if hours else "—")
         paid = record.get("paid_leave_days") if self.current_id is not None else 0
         extra = record.get("overtime_balance_days") if self.current_id is not None else 0
         balance = leave_balance(self.hire_date.value(), self.today, paid, extra)

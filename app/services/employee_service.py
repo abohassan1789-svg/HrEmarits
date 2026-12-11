@@ -11,6 +11,10 @@
   «إضافة للرصيد»`` (``leave_balance``).
 * **صورة الموظف داخل القاعدة** (``photo`` + ``photo_mime``) — صور JPG / PNG / BMP / GIF، وتُفحص بدايتها.
 * **الموظف المستعمل في الحركات لا يُحذف** (رسالة بعدد حركاته في كلّ جدول).
+* **سجلّ الراتب الأساسي بتاريخ سريان** (قرار المستخدم 27، ``hr.salary_history``): المستخدم يكتب أيّ تاريخ في «تاريخ
+  سريان الراتب»، وإذا تغيّر الراتب الأساسي يُسأل «الشهر الحالي أم الشهر القادم؟» ← يسري من أوّل ذلك الشهر (سجلّ جديد،
+  أو تصحيح سجلّ الشهر نفسه). و``basic_salary`` في الملف = **الساري اليوم** (والإجمالي والأجر اليومي منه)، والزيادة
+  القادمة تظهر «قادم» حتى يأتي شهرها. والبدلات بلا تاريخ سريان (الأساسي وحده — قرار المستخدم).
 * كلّ عملية بصلاحيتها ``emp.employees.*``، وكلّ إضافة وتعديل وحذف في سجلّ التعديلات، وحماية التعديل المتزامن
   (``row_version``)، والمرفقات تُحذف مع السجلّ في المعاملة نفسها — كأحمد نور.
 """
@@ -24,6 +28,8 @@ from typing import Any
 from app.database.db import Database, get_db
 from app.repositories.employee_repository import (DATE_COLUMNS, INT_COLUMNS, MONEY_COLUMNS, PLAIN_COLUMNS,
                                                   REF_COLUMNS, TEXT_COLUMNS, USAGE_TABLES, EmployeeRepository)
+from app.repositories.salary_history_repository import SalaryHistoryRepository
+from app.security.session import SESSION
 from app.services.attachment_service import TARGETS, delete_record_attachments
 from app.services.audit_service import AuditService
 from app.services.concurrency import ConcurrencyGuard
@@ -80,6 +86,50 @@ DOCUMENTS: tuple[DocumentDef, ...] = (
 )
 
 OK, SOON, EXPIRED, NONE = "ok", "soon", "expired", "none"
+
+# ---- سجلّ الراتب الأساسي (قرار المستخدم 27) ----------------------------------------------------------
+APPLY_CURRENT, APPLY_NEXT = "current", "next"      # «الشهر الحالي» / «الشهر القادم»
+SALARY_OLD, SALARY_CURRENT, SALARY_UPCOMING = "old", "current", "upcoming"
+SALARY_STATUS_TEXT = {SALARY_OLD: "سابق", SALARY_CURRENT: "ساري", SALARY_UPCOMING: "قادم"}
+APPLY_TEXT = {APPLY_CURRENT: "الشهر الحالي", APPLY_NEXT: "الشهر القادم"}
+MONEY_TOLERANCE = 0.005
+
+
+def month_start(day: dt.date) -> dt.date:
+    return day.replace(day=1)
+
+
+def next_month_start(day: dt.date) -> dt.date:
+    return dt.date(day.year + day.month // 12, day.month % 12 + 1, 1)
+
+
+def effective_month(typed: dt.date, apply: str) -> dt.date:
+    """التاريخ المكتوب + اختيار الرسالة ← «يسري من»: أوّل شهره (الحالي) أو أوّل الشهر الذي بعده (القادم)."""
+    if apply == APPLY_CURRENT:
+        return month_start(typed)
+    if apply == APPLY_NEXT:
+        return next_month_start(typed)
+    raise BusinessError("اختر تطبيق الراتب الأساسي الجديد في الشهر الحالي أو الشهر القادم.")
+
+
+def salary_rows(history: list[dict[str, Any]], today: dt.date) -> list[dict[str, Any]]:
+    """سجلّ الراتب للعرض (الأحدث أوّلًا): الفرق عن السجلّ السابق، والحالة سابق / ساري / قادم."""
+    ordered = sorted(history, key=lambda r: r["effective_from"])
+    current_index = None
+    for index, row in enumerate(ordered):
+        if row["effective_from"] <= today:
+            current_index = index
+    if current_index is None and ordered:            # كلّها بعد اليوم ← أوّلها هو الساري (كـ hr.basic_salary_on)
+        current_index = 0
+    out = []
+    for index, row in enumerate(ordered):
+        previous = ordered[index - 1]["basic_salary"] if index else None
+        status = (SALARY_CURRENT if index == current_index else
+                  SALARY_UPCOMING if current_index is not None and index > current_index else SALARY_OLD)
+        out.append({**row, "basic_salary": float(row["basic_salary"] or 0),
+                    "difference": None if previous is None else float(row["basic_salary"] or 0) - float(previous or 0),
+                    "status": status, "status_text": SALARY_STATUS_TEXT[status]})
+    return list(reversed(out))
 
 
 # ---- الحسابات (كالأكسس) -----------------------------------------------------------------------------
@@ -149,6 +199,7 @@ class EmployeeService:
         self.repository = repository or EmployeeRepository(self.db)
         self.audit = audit or AuditService(self.db)
         self.guard = ConcurrencyGuard(self.db)
+        self.salaries = SalaryHistoryRepository(self.db)
 
     @staticmethod
     def _require(action: str) -> None:
@@ -163,7 +214,32 @@ class EmployeeService:
         """السجلّ بأسماء الإعدادات، والحسابات، ورصيد الأجازات، والصورة."""
         self._require("view")
         row = self.repository.get(int(employee_id))
-        return self._public(row, today)
+        out = self._public(row, today)
+        if out is not None:
+            out.update(self._salary_info(int(employee_id), today or dt.date.today()))
+        return out
+
+    def _salary_info(self, employee_id: int, today: dt.date, ex=None) -> dict[str, Any]:  # noqa: ANN001
+        """سجلّ الراتب (الأحدث أوّلًا) + السجلّ الساري والقادم (أقرب سجلّ بعد اليوم)."""
+        rows = salary_rows(self.salaries.history(employee_id, ex=ex), today)
+        current = next((r for r in rows if r["status"] == SALARY_CURRENT), None)
+        upcoming = [r for r in rows if r["status"] == SALARY_UPCOMING]
+        return {"salary_history": rows, "current_salary": current, "upcoming_salary": upcoming[-1] if upcoming else None}
+
+    def salary_history(self, employee_id: int, today: dt.date | None = None) -> list[dict[str, Any]]:
+        self._require("view")
+        return salary_rows(self.salaries.history(int(employee_id)), today or dt.date.today())
+
+    def basic_salary_on(self, employee_id: int, on_date: dt.date) -> float:
+        """الراتب الأساسي الساري في تاريخ (لإيصال الراتب والتقارير)."""
+        self._require("view")
+        return self.salaries.basic_on(int(employee_id), on_date)
+
+    def salary_changed(self, employee_id: int, basic_salary: Any) -> bool:
+        """هل يختلف الراتب الأساسي المكتوب عن الساري اليوم؟ (لسؤال «الشهر الحالي أم القادم؟» قبل الحفظ)"""
+        row = self.repository.get(int(employee_id), with_photo=False)
+        new = self._float(basic_salary, "basic_salary", 0.0)
+        return row is not None and abs(new - float(row["basic_salary"] or 0)) > MONEY_TOLERANCE
 
     @staticmethod
     def _public(row: dict[str, Any] | None, today: dt.date | None = None) -> dict[str, Any] | None:
@@ -326,26 +402,55 @@ class EmployeeService:
         tx.execute("LOCK TABLE hr.employees IN SHARE ROW EXCLUSIVE MODE")   # الاسم ورقم الهوية بين الأجهزة
 
     # ---- إضافة / تعديل / حذف ---------------------------------------------------
-    def create(self, data: dict[str, Any]) -> int:
+    @staticmethod
+    def _salary_date(data: dict[str, Any], today: dt.date) -> dt.date:
+        value = data.get("salary_effective_date")
+        if isinstance(value, dt.datetime):
+            value = value.date()
+        if value is None:
+            return today
+        if not isinstance(value, dt.date):
+            raise BusinessError("تاريخ سريان الراتب غير صالح.")
+        return value
+
+    @staticmethod
+    def _salary_note(apply: str | None, today: dt.date) -> str:
+        user = SESSION.username or None
+        head = APPLY_TEXT.get(apply or "", "تسجيل الموظف")
+        return f"{head} — {user + ' ' if user else ''}{today:%d/%m/%Y}"
+
+    def create(self, data: dict[str, Any], today: dt.date | None = None) -> int:
+        """والراتب الأساسي يُسجَّل أوّلَ سجلّ في «سجلّ الراتب» من أوّل شهر «تاريخ سريان الراتب» (أو الشهر الحالي)."""
         self._require("create")
         self._require("save")
+        today = today or dt.date.today()
         clean = self._clean(data, creating=True)
+        start = month_start(self._salary_date(data, today))
         with self.db.atomic() as tx:
             self._lock(tx)
             if clean.get("serial_no") is None:
                 clean["serial_no"] = self.repository.next_number("serial_no", ex=tx)
             self._check(tx, clean, None)
             employee_id = self.repository.create(clean, ex=tx)
+            self.salaries.upsert(employee_id, start, clean["basic_salary"], self._salary_note(None, today), ex=tx)
             self.audit.record(tx, action="create", entity=ENTITY, entity_id=employee_id,
                               entity_label=self.entity_label(), record_label=clean["full_name"],
-                              after=self._snapshot(tx, employee_id))
+                              after=self._snapshot(tx, employee_id),
+                              extra={"salary_history": f"{clean['basic_salary']:,.2f} يسري من {start:%d/%m/%Y}"})
         return employee_id
 
-    def update(self, employee_id: int, data: dict[str, Any], expected_version: int | None = None) -> None:
+    def update(self, employee_id: int, data: dict[str, Any], expected_version: int | None = None,
+               salary_apply: str | None = None, today: dt.date | None = None) -> dt.date | None:
+        """إذا تغيّر الراتب الأساسي عن الساري اليوم: ``salary_apply`` = «الشهر الحالي» أو «الشهر القادم» (من رسالة
+        الشاشة) ← سجلّ في «سجلّ الراتب» يسري من أوّل ذلك الشهر، و``basic_salary`` في الملف يبقى الساري اليوم.
+        يعيد «يسري من» إن سُجِّل راتب جديد."""
         self._require("edit")
         self._require("save")
+        today = today or dt.date.today()
         clean = self._clean(data, creating=False)
+        typed = self._salary_date(data, today)
         employee_id = int(employee_id)
+        start = None
         with self.db.atomic() as tx:
             self._lock(tx)
             current = self._snapshot(tx, employee_id, for_update=True)
@@ -353,12 +458,49 @@ class EmployeeService:
             if current is None:
                 raise BusinessError("الموظف غير موجود.")
             self._check(tx, clean, employee_id)
+            new_basic = clean.get("basic_salary")
+            if new_basic is not None and abs(new_basic - float(current["basic_salary"] or 0)) > MONEY_TOLERANCE:
+                start = effective_month(typed, salary_apply or "")
+            extra = None
+            if start is not None:
+                if not self.salaries.count(employee_id, ex=tx):      # احتياط: موظف بلا سجلّ ← راتبه القديم أوّلًا
+                    self.salaries.seed_missing(ex=tx)
+                self.salaries.upsert(employee_id, start, new_basic, self._salary_note(salary_apply, today), ex=tx)
+                extra = {"salary_history": f"{new_basic:,.2f} يسري من {start:%d/%m/%Y} "
+                                           f"({APPLY_TEXT[salary_apply]})"}
+            if "basic_salary" in clean:                  # الأساسي في الملف = الساري اليوم حسب سجلّ الراتب
+                clean["basic_salary"] = (self.salaries.basic_on(employee_id, today, ex=tx) if start is not None
+                                         else current["basic_salary"])
             changed = self.repository.update(employee_id, clean, ex=tx, expected_version=expected_version)
             self.guard.ensure(tx, changed, expected_version, entity=ENTITY, entity_id=employee_id)
             after = self._snapshot(tx, employee_id)
             self.audit.record(tx, action="update", entity=ENTITY, entity_id=employee_id,
                               entity_label=self.entity_label(), record_label=after["full_name"], before=current,
-                              after=after)
+                              after=after, extra=extra)
+        return start
+
+    def delete_salary_entry(self, employee_id: int, entry_id: int, today: dt.date | None = None) -> None:
+        """حذف سجلّ من «سجلّ الراتب» (لا يُحذف آخر سجلّ متبقٍّ)، ثم الراتب الساري في الملف يُحدَّث."""
+        self._require("edit")
+        self._require("save")
+        today = today or dt.date.today()
+        employee_id, entry_id = int(employee_id), int(entry_id)
+        with self.db.atomic() as tx:
+            self._lock(tx)
+            before = self._snapshot(tx, employee_id, for_update=True)
+            entry = self.salaries.get(entry_id, ex=tx, for_update=True)
+            if before is None or entry is None or entry["employee_id"] != employee_id:
+                raise BusinessError("سجلّ الراتب غير موجود — اضغط «تحديث».")
+            if self.salaries.count(employee_id, ex=tx) <= 1:
+                raise BusinessError("لا يُحذف آخر سجلّ في «سجلّ الراتب» — عدِّل الراتب الأساسي بدلًا من ذلك.")
+            self.salaries.delete(entry_id, ex=tx)
+            self.salaries.sync_employee(employee_id, today, ex=tx)
+            after = self._snapshot(tx, employee_id)
+            self.audit.record(tx, action="update", entity=ENTITY, entity_id=employee_id,
+                              entity_label=self.entity_label(), record_label=before["full_name"], before=before,
+                              after=after,
+                              extra={"salary_history_deleted": f"{float(entry['basic_salary']):,.2f} يسري من "
+                                                               f"{entry['effective_from']:%d/%m/%Y}"})
 
     def delete(self, employee_id: int, expected_version: int | None = None) -> None:
         self._require("delete")
@@ -415,6 +557,8 @@ class EmployeeSearchSource:
         return self.service.code_source()
 
 
-__all__ = ["EmployeeService", "EmployeeSearchSource", "DOCUMENTS", "DocumentDef", "documents", "document_status",
+__all__ = ["EmployeeService", "EmployeeSearchSource", "salary_rows", "effective_month", "month_start",
+           "next_month_start", "APPLY_CURRENT", "APPLY_NEXT", "APPLY_TEXT", "SALARY_CURRENT", "SALARY_UPCOMING",
+           "SALARY_OLD", "DOCUMENTS", "DocumentDef", "documents", "document_status",
            "leave_balance", "months_diff", "days_text", "photo_mime", "LABELS", "PERM", "ENTITY",
            "OK", "SOON", "EXPIRED", "NONE", "EXPIRY_WARNING_DAYS", "MAX_PHOTO_MB"]

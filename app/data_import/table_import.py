@@ -472,6 +472,16 @@ def _short(value: Any) -> Any:
     return f"<{len(value)} بايت>" if isinstance(value, (bytes, bytearray, memoryview)) else value
 
 
+def _salary_history_after_import(tx) -> None:  # noqa: ANN001 - Tx
+    """سجلّ الراتب (قرار المستخدم 27): الموظف المنقول بلا سجلّ ← أوّل سجلّ = راتبه من 01/01/2020؛ والموظف الذي له
+    ذلك السجلّ وحده (لم يتغيّر راتبه في البرنامج) يأخذ راتب الأكسس الجديد عند إعادة النقل."""
+    tx.execute("UPDATE hr.salary_history h SET basic_salary = COALESCE(e.basic_salary, 0) FROM hr.employees e "
+               "WHERE h.employee_id = e.id AND h.effective_from = DATE '2020-01-01' "
+               "AND (SELECT count(*) FROM hr.salary_history x WHERE x.employee_id = e.id) = 1 "
+               "AND h.basic_salary IS DISTINCT FROM COALESCE(e.basic_salary, 0)")
+    tx.fetch_value("SELECT hr.seed_salary_history()")
+
+
 def run_import(db: Database, source: Source, maps: Sequence[TableMap], copy: SourceCopy | None = None,
                report_dir: Path | None = None, target_label: str = "") -> ImportResult:
     """ينقل الجداول في معاملة واحدة ثم يطابق؛ وإن لم يطابق شيء يتراجع ويُطلق ``DataImportError``."""
@@ -486,6 +496,8 @@ def run_import(db: Database, source: Source, maps: Sequence[TableMap], copy: Sou
         with db.atomic() as tx:
             for m, rows, r in zip(maps, data, results):
                 _import_table(tx, audit, m, rows, r)
+            if any(m.table == "hr.employees" for m in maps):
+                _salary_history_after_import(tx)
             for m, rows, r in zip(maps, data, results):
                 _reconcile(tx, m, rows, r)
             if not all(r.ok for r in results):

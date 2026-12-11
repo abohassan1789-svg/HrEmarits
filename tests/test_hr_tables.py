@@ -44,10 +44,11 @@ def add_employee(db, name="محمد أحمد", no=1001, basic=3000, housing=1000
 
 
 def test_tables_exist_match_attachment_targets_and_are_commented(db):
-    assert migrator.current_version(db) == 6
+    assert migrator.current_version(db) == 7
     found = {r["table_name"] for r in db.fetch_all(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'hr'")}
-    assert found == TABLES and {f"hr.{t}" for t in TABLES} == set(TARGETS)
+    # + سجلّ الراتب (0007) — جدول تابع لملف الموظف، لا شاشة له ولا مرفقات
+    assert found == TABLES | {"salary_history"} and {f"hr.{t}" for t in TABLES} == set(TARGETS)
     missing = db.fetch_all(
         "SELECT c.relname, a.attname FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
         "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'hr' AND c.relkind = 'r' "

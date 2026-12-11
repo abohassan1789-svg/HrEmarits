@@ -30,6 +30,13 @@ _JOINS = (" FROM hr.absences a JOIN hr.employees e ON e.id = a.employee_id"
 NEWEST_FIRST = " ORDER BY a.entry_date DESC, a.entry_no DESC, a.id DESC"
 
 
+def wage_select(on_date) -> tuple[str, list]:  # noqa: ANN001
+    """الأجر اليومي للموظف ``e``: في تاريخ القيد (سجلّ الراتب — قرار المستخدم 27) أو الساري اليوم في ملفه."""
+    if on_date is None:
+        return "e.daily_wage", []
+    return "hr.daily_wage_on(e.id, %s::date) AS daily_wage", [on_date]
+
+
 def list_filter(employee_id: int | None = None, on_date: dt.date | None = None) -> tuple[str, list[Any]]:
     parts: list[str] = []
     params: list[Any] = []
@@ -108,17 +115,23 @@ class AbsenceRepository:
         rows = self._x(ex).fetch_all(sql + " GROUP BY employee_id", params)
         return {int(r["employee_id"]): float(r["days"] or 0) for r in rows}
 
-    def employee(self, employee_id: int, ex: Executor | None = None) -> dict[str, Any] | None:
+    def employee(self, employee_id: int, ex: Executor | None = None,
+                 on_date: dt.date | None = None) -> dict[str, Any] | None:
+        """والأجر اليومي في ``on_date`` (تاريخ القيد) إن أُعطي، وإلا الساري اليوم."""
+        wage, params = wage_select(on_date)
         return self._x(ex).fetch_one(
-            "SELECT e.id, e.employee_no, e.full_name, e.daily_wage, d.name AS department_name, "
+            f"SELECT e.id, e.employee_no, e.full_name, {wage}, d.name AS department_name, "
             "p.name AS profession_name FROM hr.employees e LEFT JOIN hr.departments d ON d.id = e.department_id "
-            "LEFT JOIN hr.professions p ON p.id = e.profession_id WHERE e.id = %s", [employee_id])
+            "LEFT JOIN hr.professions p ON p.id = e.profession_id WHERE e.id = %s", [*params, employee_id])
 
-    def employees(self, ids: Iterable[int], ex: Executor | None = None) -> dict[int, dict[str, Any]]:
+    def employees(self, ids: Iterable[int], ex: Executor | None = None,
+                  on_date: dt.date | None = None) -> dict[int, dict[str, Any]]:
         ids = [int(i) for i in ids]
         if not ids:
             return {}
-        rows = self._x(ex).fetch_all("SELECT id, full_name, daily_wage FROM hr.employees WHERE id = ANY(%s)", [ids])
+        wage, params = wage_select(on_date)
+        rows = self._x(ex).fetch_all(f"SELECT e.id, e.full_name, {wage} FROM hr.employees e WHERE e.id = ANY(%s)",
+                                     [*params, ids])
         return {int(r["id"]): r for r in rows}
 
     # ---- مرشّحو الغياب الجماعي ------------------------------------------------
@@ -141,9 +154,11 @@ class AbsenceRepository:
         return (" WHERE " + " AND ".join(parts)) if parts else "", params
 
     def candidates(self, filters: dict[str, Any] | None = None, offset: int = 0, limit: int | None = None,
-                   ex: Executor | None = None) -> list[dict[str, Any]]:
+                   ex: Executor | None = None, on_date: dt.date | None = None) -> list[dict[str, Any]]:
         where, params = self._candidate_filter(filters)
-        sql = ("SELECT e.id, e.employee_no, e.full_name, e.daily_wage, e.department_id, e.profession_id, "
+        wage, wage_params = wage_select(on_date)
+        params = [*wage_params, *params]
+        sql = (f"SELECT e.id, e.employee_no, e.full_name, {wage}, e.department_id, e.profession_id, "
                "d.name AS department_name, p.name AS profession_name FROM hr.employees e "
                "LEFT JOIN hr.departments d ON d.id = e.department_id "
                f"LEFT JOIN hr.professions p ON p.id = e.profession_id{where} ORDER BY e.id")

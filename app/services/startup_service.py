@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 from dataclasses import dataclass, field
 from typing import Callable
@@ -51,6 +52,13 @@ def prepare_database(db: Database, step: StepFn | None = None) -> StartupResult:
 
         from app.services.auth_service import AuthService
         from app.services.permissions_sync_service import PermissionsSyncService
+
+        step(88, "تحديث الرواتب السارية…")
+        from app.repositories.salary_history_repository import SalaryHistoryRepository
+
+        synced = SalaryHistoryRepository(db).sync_current(dt.date.today())
+        if synced:
+            logger.info("الراتب الأساسي الساري اليوم حُدِّث لـ %s موظف (سجلّ الراتب)", synced)
 
         step(90, "مزامنة الصلاحيات…")
         sync = PermissionsSyncService(db).sync()
