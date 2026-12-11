@@ -213,10 +213,49 @@ OVERTIME_MAP = TableMap(
            "حركة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف أو بلا موظف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
            "(قرار المستخدم 2026-12-11)."))
 
+# الأجازات (المرحلة 5): TBAgazaNOTPaid ← hr.leaves بالقاموس 3-5. الموظف = emp_id. الرصيدان والأجر وتاريخ التعيين
+# و«إضافي للرصيد» تُنقل كما حُفظت في كلّ قيد؛ وعدد الأيام وقيمة الأجازة والشهر تحسبها القاعدة (القرار 25).
+LEAVES_MAP = TableMap(
+    "TBAgazaNOTPaid", "hr.leaves", "الأجازات", "أجازة",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("date123", "entry_date", DATE),
+     FieldMap("emp_id", "employee_id", INT, "hr.employees", required=True, skip_orphans=True),
+     FieldMap("type_id", "leave_type_id", INT, "hr.leave_types"),
+     FieldMap("dateFirest", "start_date", DATE),
+     FieldMap("dateFinish", "end_date", DATE),
+     FieldMap("Mopash", "return_date", DATE),
+     FieldMap("Phone", "phone_during_leave"),
+     FieldMap("dateFirestLAST", "previous_start_date", DATE),
+     FieldMap("dateFinishLAST", "previous_return_date", DATE),
+     FieldMap("Adress", "notes"),
+     FieldMap("Notes", "notes_2"),
+     FieldMap("t6", "salary_advance", BOOL),
+     FieldMap("t7", "no_salary_advance", BOOL),
+     FieldMap("h1", "type_is_deducted", BOOL),
+     FieldMap("h2", "type_is_not_deducted", BOOL),
+     FieldMap("t8", "ticket_obtained", BOOL),
+     FieldMap("tamam", "ticket_status"),
+     FieldMap("aggrday", "daily_wage", FLOAT),
+     FieldMap("DateeTaa", "hire_date", DATE),
+     FieldMap("leaveBa", "balance_before", FLOAT),
+     FieldMap("leaveNew1", "balance_after", FLOAT),
+     FieldMap("countAdd", "overtime_balance_days", FLOAT),
+     FieldMap("type", "leave_type_text"),
+     FieldMap("CPATION", "cpation_value", FLOAT)),
+    unique_text=None,
+    computed=(("count", "days"), ("safTo", "deduction_amount"), ("month123", "month"), ("year123", "year"),
+              ("TMY", "month_year")),
+    notes=("الموظف يُنقل من emp_id (حقل واحد بدل Code_id و emp_id — القرار 1).",
+           "رصيد الأجازات السابق (leaveBa) والرصيد حتى تاريخه (leaveNew1) وأيام الإضافي للرصيد (countAdd) والأجر "
+           "اليومي وتاريخ التعيين تُنقل كما حُفظت في كلّ قيد (لا يُعاد حسابها)؛ وعدد الأيام وقيمة الأجازة والشهر "
+           "والسنة و«شهر-سنة» تحسبها القاعدة، وطوبقت بقيم الأكسس.",
+           "حركة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف أو بلا موظف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
+           "(قرار المستخدم 2026-12-11)."))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
                                            "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
                                            "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,),
-                                           "overtime": (OVERTIME_MAP,)}
+                                           "overtime": (OVERTIME_MAP,), "leaves": (LEAVES_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
@@ -485,5 +524,5 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
     return path
 
 
-__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "ABSENCES_MAP", "BONUSES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
+__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "ABSENCES_MAP", "BONUSES_MAP", "LEAVES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
            "run_import", "clean_value", "write_report"]

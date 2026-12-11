@@ -60,6 +60,7 @@ EXPORT_COLUMNS = [("entry_no", "رقم القيد"), ("entry_date", "التار�
 MONEY_KEYS = {"daily_wage", "amount"}
 CARD_COLORS = {                      # (لون الحافّة والرقم، الخلفية)
     "all": (GREEN, "#FFFFFF"), "me": ("#1D4ED8", "#F8FBFF"), "me_amount": ("#B91C1C", "#FFFAFA"),
+    "balance": ("#6D28D9", "#FAF7FF"),          # رصيد الأجازات (شاشة «الأجازات»)
 }
 PRINT_FIELDS = (ChoiceItem("department", "القسم"), ChoiceItem("profession", "المهنة"),
                 ChoiceItem("daily_wage", "الأجر اليومي"), ChoiceItem("month", "الشهر"),
