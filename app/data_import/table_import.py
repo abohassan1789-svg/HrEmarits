@@ -35,6 +35,7 @@ class FieldMap:
     column: str
     kind: str = TEXT
     ref: str | None = None           # جدول الإعدادات الذي يشير إليه (القيمة غير الموجودة فيه ← فارغ + ملاحظة)
+    required: bool = False           # لا يقبل الفراغ (مثل الموظف في الحركات): القيمة الناقصة توقف النقل برسالة
 
 
 @dataclass(frozen=True)
@@ -128,7 +129,23 @@ EMPLOYEES_MAP = TableMap(
            "الحقول المحسوبة (إجمالي الراتب · إجمالي البدلات · الأجر اليومي · أجر الساعة) تحسبها القاعدة، "
            "وطوبقت بقيم الأكسس."))
 
-GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,)}
+# الغيابات (المرحلة 5): TB5iab ← hr.absences بالقاموس 3-3. الموظف = emp_id (و Code_id في الأكسس الرقم نفسه).
+ABSENCES_MAP = TableMap(
+    "TB5iab", "hr.absences", "الغيابات", "غياب",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("date123", "entry_date", DATE),
+     FieldMap("emp_id", "employee_id", INT, "hr.employees", required=True),
+     FieldMap("count5iab", "absence_days", FLOAT),
+     FieldMap("aggrday", "daily_wage", FLOAT),
+     FieldMap("Notes", "notes")),
+    unique_text=None,
+    computed=(("amount", "amount"), ("month123", "month"), ("year123", "year")),
+    notes=("الموظف يُنقل من emp_id (حقل واحد بدل Code_id و emp_id — القرار 1).",
+           "القيمة والشهر والسنة و«شهر-سنة» تحسبها القاعدة من الأجر والأيام والتاريخ، وطوبقت بقيم الأكسس.",
+           "الأجر اليومي يُنقل كما سُجِّل في كلّ قيد (لا من راتب الموظف الحالي)."))
+
+GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
+                                           "absences": (ABSENCES_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
@@ -242,6 +259,10 @@ def _check_refs(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult
         known = {r["id"] for r in tx.fetch_all(f"SELECT id FROM {f.ref}")}
         for row in rows:
             value = row.get(f.column)
+            if f.required and (value is None or value not in known):
+                raise DataImportError(
+                    f"{m.title}: السجلّ {row[m.key]} — {f.access} = {value} غير موجود في {f.ref} — "
+                    "انقل الجدول المرجعيّ أوّلًا أو صحّح السجلّ في الأكسس ثم أعد النقل.")
             if value is not None and value not in known:
                 row[f.column] = None
                 result.anomalies.append(f"السجلّ {row[m.key]}: {f.access} = {value} غير موجود في {f.ref} ← فارغ")
@@ -286,8 +307,10 @@ def _import_table(tx, audit: AuditService, m: TableMap, rows: list[dict[str, Any
         audit.record(tx, action="create" if before is None else "update", entity=m.table, entity_id=row[m.key],
                      entity_label=m.entity_label, record_label=str(row.get(m.unique_text or m.key)),
                      before=before, after=after, extra={"source": f"نقل من الأكسس [{m.access_table}]"})
+    # العدّاد بعد أكبر رقم؛ والجدول الفارغ (مثل الغيابات: TB5iab فارغ) يبقى أوّل رقم فيه 1 لا 2.
     tx.execute(f"SELECT setval(pg_get_serial_sequence('{m.table}', '{m.key}'), "
-               f"GREATEST((SELECT COALESCE(max({m.key}), 0) FROM {m.table}), 1))")
+               f"GREATEST((SELECT COALESCE(max({m.key}), 0) FROM {m.table}), 1), "
+               f"(SELECT count(*) > 0 FROM {m.table}))")
 
 
 def _reconcile(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult) -> None:  # noqa: ANN001

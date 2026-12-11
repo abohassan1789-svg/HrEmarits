@@ -2,7 +2,7 @@
 
 كلّ شاشة تُفتح في نافذة مستقلّة مكبَّرة. والشاشة التي ليست لها دالة هنا بعدُ تظهر في القائمة
 (إن كانت لك صلاحية عليها) وتعرض رسالة «هذه الشاشة قيد الإنشاء».
-حاليًّا: شاشات النظام والصلاحيات والنسخ الاحتياطي وشاشات الإعدادات الستّ و«ملف الموظفين»؛ وتُضاف شاشات الموارد البشرية هنا واحدةً بعد أخرى.
+حاليًّا: شاشات النظام والصلاحيات والنسخ الاحتياطي وشاشات الإعدادات الستّ و«ملف الموظفين» و«الغيابات»؛ وتُضاف شاشات الموارد البشرية هنا واحدةً بعد أخرى.
 """
 
 from __future__ import annotations
@@ -56,6 +56,12 @@ def _employees() -> QWidget:
     return EmployeesScreen()
 
 
+def _absences() -> QWidget:
+    from app.ui.screens.absences_screen import AbsencesScreen
+
+    return AbsencesScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -78,6 +84,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "backup": _backup,
     # ملف الموظفين (المرحلة 5، النموذج 1 دون قائمة «البحث والتسجيل» + نافذة البحث بالفلاتر)
     "employees": _employees,
+    # الغيابات (المرحلة 5، النموذج 1 بعد التعديل: آخر 100 + «عرض المزيد» 20، والبطاقات الأربع، والغياب الجماعي «أ»)
+    "absences": _absences,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},
