@@ -121,7 +121,7 @@ def test_migration_creates_security_tables(sec_db):
     tables = {r["tablename"] for r in sec_db.fetch_all("SELECT tablename FROM pg_tables WHERE schemaname='sec'")}
     assert {"roles", "app_users", "permissions", "role_permissions", "user_permissions",
             "user_login_logs", "audit_log"} <= tables
-    assert migrator.current_version(sec_db) == 5  # 0003 = المرفقات، 0004 = النسخ الاحتياطي، 0005 = فهارس الصلاحيات
+    assert migrator.current_version(sec_db) == 6  # 0003 = المرفقات، 0004 = النسخ الاحتياطي، 0005 = فهارس الصلاحيات، 0006 = جداول hr
 
 
 def test_every_reference_column_is_indexed(sec_db):
@@ -146,7 +146,7 @@ def test_startup_reports_first_admin_needed(temp_db):
     first = prepare_database(temp_db)
     assert first.ok, first.message
     assert first.needs_admin and first.applied_now == ["0001_schemas", "0002_security", "0003_attachments", "0004_backup_logs",
-                                                        "0005_security_indexes"]
+                                                        "0005_security_indexes", "0006_hr_tables"]
     assert first.permissions["total"] == len(reg.build_permission_rows())
     again = prepare_database(temp_db)                     # المرّة الثانية: لا سكريبتات جديدة
     assert again.ok and again.applied_now == [] and again.needs_admin

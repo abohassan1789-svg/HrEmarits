@@ -6,7 +6,8 @@
 * حقل الاختيار بأيقونة 🔍: الرقم المكتوب + Enter، والنافذة عند عدم المطابقة، والمسح، وإشارة التغيّر.
 * القائمة المنسدلة: أوّل 300 + خيار «عرض المزيد»، والكتابة تبحث في القاعدة كلّها، والمختار يبقى ظاهرًا.
 
-الجدول هنا ``hr.employees`` **مؤقّت للاختبار فقط** على قاعدة الاختبار (الجدول الحقيقيّ يُنشأ في المرحلة 4).
+الجدول هنا ``lookup_people`` **مؤقّت للاختبار فقط** (750 سجلًّا)؛ واختبار الأدوات على ``hr.employees`` الحقيقي في
+``test_hr_tables.py``.
 """
 
 from __future__ import annotations
@@ -29,24 +30,23 @@ FIELDS = [SearchField("employee_code", "الكود"), SearchField("employee_no",
           SearchField("full_name", "الاسم")]
 
 SEED = f"""
-CREATE SCHEMA IF NOT EXISTS hr;
-CREATE TABLE hr.employees (id serial PRIMARY KEY, employee_code text, employee_no text, full_name text,
+CREATE TABLE lookup_people (id serial PRIMARY KEY, employee_code text, employee_no text, full_name text,
                            department text, is_active boolean NOT NULL DEFAULT true);
-INSERT INTO hr.employees (employee_code, employee_no, full_name, department)
+INSERT INTO lookup_people (employee_code, employee_no, full_name, department)
 SELECT 'C' || g, (1000 + g)::text, 'موظف ' || g, CASE WHEN g % 2 = 0 THEN 'المحاسبة' ELSE 'المخازن' END
 FROM generate_series(1, {TOTAL - 3}) g;
-INSERT INTO hr.employees (employee_code, employee_no, full_name, department) VALUES
+INSERT INTO lookup_people (employee_code, employee_no, full_name, department) VALUES
   ('X1', '9001', 'محمد أحمد علي', 'السائقون'),
   ('X2', '9002', 'أحمد سعيد', 'السائقون'),
   ('X3', '1010', 'نسبة 100%_خاصّة', 'المخازن');
-UPDATE hr.employees SET is_active = false WHERE employee_code = 'X2';
+UPDATE lookup_people SET is_active = false WHERE employee_code = 'X2';
 """
 
 
 @pytest.fixture()
 def source(temp_db):
     temp_db.execute_script(SEED)
-    return SqlLookupSource("hr.employees", "id, employee_code, employee_no, full_name, department", FIELDS,
+    return SqlLookupSource("lookup_people", "id, employee_code, employee_no, full_name, department", FIELDS,
                            order_by="id", db=temp_db)
 
 
@@ -84,7 +84,7 @@ def test_sql_source_pages_search_whole_db_and_scope(source):
 
 
 def test_sql_source_fixed_where(temp_db, source):
-    active = SqlLookupSource("hr.employees", "id, employee_no, full_name", FIELDS, order_by="id",
+    active = SqlLookupSource("lookup_people", "id, employee_no, full_name", FIELDS, order_by="id",
                              where="is_active = %s", where_params=[True], db=temp_db)
     assert active.count() == TOTAL - 1 and active.count("أحمد") == 1
     assert active.find_exact("employee_no", "9002") == []

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Render IMPLEMENTATION_PLAN.md to an Arabic (RTL) PDF.
 
-Usage:  python tools/plan_to_pdf.py
-Reads   IMPLEMENTATION_PLAN.md  (project root)
-Writes  IMPLEMENTATION_PLAN.pdf (project root)
+Usage:  python tools/plan_to_pdf.py [FILE.md]
+Reads   IMPLEMENTATION_PLAN.md  (project root), or FILE.md if given (e.g. DATA_DICTIONARY.md)
+Writes  the same name with .pdf
 
 Markdown subset handled: #/##/### headings, > quotes, --- rules, tables,
 ordered / unordered lists, paragraphs, **bold**, `code`, [text](link).
@@ -157,6 +157,10 @@ def convert(md: str) -> str:
 
 
 def main() -> int:
+    global SRC, DST
+    if len(sys.argv) > 1:
+        SRC = (ROOT / sys.argv[1]).resolve()
+        DST = SRC.with_suffix(".pdf")
     md = SRC.read_text(encoding="utf-8")
     title = next((l[2:].strip() for l in md.splitlines() if l.startswith("# ")), "خطة التنفيذ")
     page = (

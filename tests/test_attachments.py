@@ -6,9 +6,8 @@
 * حذف السجلّ يحذف مرفقاته في المعاملة نفسها؛ وكلّ إضافة وحذف وملاحظة في سجلّ التعديلات.
 * زرّ «📎 المرفقات N» في صفّ الأزرار قبل «خروج» (ويسع الصفّ عند 1366)، ونافذة المرفقات.
 
-جداول ``hr`` الحقيقية تُنشأ في المرحلة 4؛ فهنا يُنشأ على قاعدة الاختبار وحدها جدول ``hr.departments`` مبسَّط
-(id + الاسم)، وشاشة اختبار صغيرة على ``BaseScreen`` بصلاحيات «الأقسام» — بالطريقة نفسها التي ستعمل بها
-شاشات المرحلة 5.
+السجلّات في جدول ``hr.departments`` الحقيقي (السكريبت 0006)، وشاشة اختبار صغيرة على ``BaseScreen`` بصلاحيات
+«الأقسام» — بالطريقة نفسها التي ستعمل بها شاشات المرحلة 5.
 """
 
 from __future__ import annotations
@@ -41,8 +40,6 @@ from tests.sec_helpers import ADMIN, ADMIN_PW, FAST, seed_admin
 ENTITY = "hr.departments"
 
 SEED = """
-CREATE SCHEMA IF NOT EXISTS hr;
-CREATE TABLE hr.departments (id serial PRIMARY KEY, name text NOT NULL, row_version integer NOT NULL DEFAULT 1);
 INSERT INTO hr.departments (id, name) VALUES (11, 'المحاسبة'), (12, 'المخازن');
 SELECT setval(pg_get_serial_sequence('hr.departments', 'id'), 12);
 """
