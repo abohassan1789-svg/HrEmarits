@@ -194,9 +194,29 @@ ADVANCES_MAP = TableMap(
            "سلفة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
            "(قرار المستخدم 2026-12-11)."))
 
+# الإضافي (المرحلة 5): TBOverTime ← hr.overtime بالقاموس 3-4. الموظف = emp_id. القيمة = عدد الأيام × أجر اليوم
+# (countHour × AggerHour) كالأكسس، والنوع «إضافة للرصيد / للراتب» كما هو (قرار المستخدم 2026-12-11).
+OVERTIME_MAP = TableMap(
+    "TBOverTime", "hr.overtime", "الإضافي", "إضافي",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("date123", "entry_date", DATE),
+     FieldMap("emp_id", "employee_id", INT, "hr.employees", required=True, skip_orphans=True),
+     FieldMap("Type", "overtime_type"),
+     FieldMap("countHour", "days", FLOAT),
+     FieldMap("AggerHour", "day_wage", FLOAT),
+     FieldMap("bian", "notes")),
+    unique_text=None,
+    computed=(("amount", "amount"), ("month123", "month"), ("year123", "year"), ("TMY", "month_year")),
+    notes=("الموظف يُنقل من emp_id (حقل واحد بدل Code_id و emp_id — القرار 1).",
+           "«عدد الأيام» (countHour) و«أجر اليوم» (AggerHour) والنوع تُنقل كما سُجِّلت في كلّ قيد؛ والقيمة والشهر "
+           "والسنة و«شهر-سنة» تحسبها القاعدة، وطوبقت بقيم الأكسس.",
+           "حركة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف أو بلا موظف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
+           "(قرار المستخدم 2026-12-11)."))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
                                            "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
-                                           "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,)}
+                                           "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,),
+                                           "overtime": (OVERTIME_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
@@ -318,8 +338,8 @@ def _check_refs(tx, m: TableMap, rows: list[dict[str, Any]], result: TableResult
                     continue
                 details = " · ".join(f"{c} = {_short(row.get(c))}" for c in (x.column for x in m.fields)
                                      if c != f.column and row.get(c) is not None)
-                result.skipped.append(f"السجلّ {row[m.key]}: {f.access} = {value} غير موجود في {f.ref} "
-                                      f"(محذوف من الأكسس) ← لم يُنقل [{details}]")
+                why = "فارغ في الأكسس (بلا موظف)" if value is None else f"غير موجود في {f.ref} (محذوف من الأكسس)"
+                result.skipped.append(f"السجلّ {row[m.key]}: {f.access} = {value} {why} ← لم يُنقل [{details}]")
             rows[:] = kept
             continue
         for row in rows:

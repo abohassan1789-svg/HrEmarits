@@ -109,7 +109,8 @@ SECTIONS: tuple[Section, ...] = (
         Group(None, (
             Target("absences", "الغيابات", "Absences", icon="🚫",
                    actions=(*_MASTER, "print", "export", "attach", "bulk")),
-            Target("overtime", "الإضافي", "Overtime", icon="⏱", actions=(*_MASTER, "print", "export", "attach")),
+            Target("overtime", "الإضافي", "Overtime", icon="⏱",
+                   actions=(*_MASTER, "print", "export", "attach", "bulk")),
             Target("bonuses", "المكافآت", "Bonuses", icon="🎁",
                    actions=(*_MASTER, "print", "export", "attach", "bulk")),
             Target("deductions", "الخصومات", "Deductions", icon="➖",

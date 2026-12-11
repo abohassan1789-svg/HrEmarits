@@ -80,6 +80,12 @@ def _advances() -> QWidget:
     return AdvancesScreen()
 
 
+def _overtime() -> QWidget:
+    from app.ui.screens.overtime_screen import OvertimeScreen
+
+    return OvertimeScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -110,6 +116,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "deductions": _deductions,
     # السلف (المرحلة 5، نفس تصميم الخصومات بخانة «مبلغ السلفة» وحدها + «سلفة جماعية» «أ»)
     "advances": _advances,
+    # الإضافي (المرحلة 5، نفس تصميم الغيابات: عدد الأيام × أجر اليوم + النوع كالأكسس + «إضافي جماعي» «أ»)
+    "overtime": _overtime,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},
