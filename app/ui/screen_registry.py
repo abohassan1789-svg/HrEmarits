@@ -68,6 +68,12 @@ def _bonuses() -> QWidget:
     return BonusesScreen()
 
 
+def _deductions() -> QWidget:
+    from app.ui.screens.deductions_screen import DeductionsScreen
+
+    return DeductionsScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -94,6 +100,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "absences": _absences,
     # المكافآت (المرحلة 5، نفس تصميم الغيابات + «صرف مكافأة جماعي» «أ»)
     "bonuses": _bonuses,
+    # الخصومات (المرحلة 5، نفس تصميم المكافآت + «خصم جماعي» «أ»)
+    "deductions": _deductions,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},

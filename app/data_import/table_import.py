@@ -161,8 +161,24 @@ BONUSES_MAP = TableMap(
            "مكافأة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
            "(قرار المستخدم 2026-12-11)."))
 
+# الخصومات (المرحلة 5): TbDISCOUNT ← hr.deductions بالقاموس 3-2. الموظف = emp_id (و Code_id الرقم نفسه).
+DEDUCTIONS_MAP = TableMap(
+    "TbDISCOUNT", "hr.deductions", "الخصومات", "خصم",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("date123", "entry_date", DATE),
+     FieldMap("emp_id", "employee_id", INT, "hr.employees", required=True, skip_orphans=True),
+     FieldMap("Amount", "amount", FLOAT),
+     FieldMap("Notes", "notes")),
+    unique_text=None,
+    computed=(("month123", "month"), ("year123", "year"), ("TMY", "month_year")),
+    notes=("الموظف يُنقل من emp_id (حقل واحد بدل Code_id و emp_id — القرار 1).",
+           "الشهر والسنة و«شهر-سنة» تحسبها القاعدة من التاريخ، وطوبقت بقيم الأكسس.",
+           "خصم لموظف غير موجود في ملف الموظفين بالأكسس (محذوف) لا يُنقل، ويُذكر تحت «لم يُنقل» "
+           "(قرار المستخدم 2026-12-11)."))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
-                                           "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,)}
+                                           "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
+                                           "deductions": (DEDUCTIONS_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
