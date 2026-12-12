@@ -128,6 +128,12 @@ def _rep_overtime() -> QWidget:
     return OvertimeReportScreen()
 
 
+def _rep_salaries() -> QWidget:
+    from app.ui.screens.salary_report_screen import SalaryReportScreen
+
+    return SalaryReportScreen()
+
+
 def _movement_report(target: str) -> ScreenFactory:
     """تقارير الحركات الخمسة (المرحلة 6، القرار 34): شاشة عامّة بتصميم «تقرير الوقت الإضافي»، ولكلّ تقرير صنفه وصلاحياته."""
 
@@ -188,6 +194,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     # تقارير الغيابات والخصومات والمكافآت والسلف والأجازات (المرحلة 6، القرار 34): نفس تصميم «تقرير الوقت الإضافي» وسلوكه
     **{target: _movement_report(target) for target in ("rep_absences", "rep_deductions", "rep_bonuses", "rep_advances",
                                                        "rep_leaves")},
+    # تقرير الرواتب (المرحلة 6، القرار 35): النموذج 2 «مسيّر الرواتب» — رأس الاستحقاقات | الاستقطاعات، الطباعة A4 بالعرض
+    "rep_salaries": _rep_salaries,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},

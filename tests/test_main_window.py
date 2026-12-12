@@ -180,7 +180,8 @@ def test_report_buttons_are_separate_report_targets(window, qapp):
     assert len(reports) == 24 and all(t.kind == "report" for t in reports)
     assert all(t.action_codes() == ("view", "preview", "print", "export") for t in reports)
     built = {t.code for t in reports} & set(SCREEN_FACTORIES)
-    assert built == {"rep_overtime", "rep_absences", "rep_deductions", "rep_bonuses", "rep_advances", "rep_leaves"}  # الحركات الستّ
+    assert built == {"rep_overtime", "rep_absences", "rep_deductions", "rep_bonuses", "rep_advances", "rep_leaves",
+                     "rep_salaries"}                                 # الحركات الستّ + الرواتب
     window._rail_buttons["rep"].click()
     qapp.processEvents()
     assert list(window._popup_buttons) == [t.code for t in reports[:10]] + ["notifications"]   # الإشعارات زرّ واحد
