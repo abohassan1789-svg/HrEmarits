@@ -425,8 +425,7 @@ class NotificationsScreen(QWidget):
             kind = row.get("kind", NONE)
             for c, column in enumerate(columns):
                 item = QTableWidgetItem(cell_text(column.key, row.get(column.key), row))
-                item.setTextAlignment(Qt.AlignVCenter | (Qt.AlignRight if column.kind == "text" and column.key != "state"
-                                                         else Qt.AlignCenter))
+                item.setTextAlignment(Qt.AlignCenter)                      # كلّ خلايا الجدول في الوسط (طلب المستخدم)
                 if column.key in ("left", "state"):
                     item.setForeground(QBrush(QColor(KIND_COLORS[kind])))
                     font = item.font()
