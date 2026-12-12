@@ -425,15 +425,32 @@ def test_column_choice_is_saved_per_user(env, qapp):
     assert again.table.columnCount() == 11 and "notes" not in again.prefs.print
 
 
-def test_screen_notes_column_is_wide_and_employee_column_narrow(env, qapp):
+def test_screen_employee_column_fits_the_name_and_notes_get_the_rest(env, qapp):
     seed(env["db"])
+    env["db"].execute("INSERT INTO hr.employees (full_name) VALUES ('عبد الله محفوظ عبد الواحد محمد السيد')")
     screen = make_screen()
-    keys = [c.key for c in screen.prefs.screen_columns()]
-    emp, notes = keys.index("employee_name"), keys.index("notes")
-    assert screen.table.columnWidth(emp) <= screen_mod.OWNER_MAX_WIDTH
-    header = screen.table.horizontalHeader()
-    assert header.sectionResizeMode(notes) == header.ResizeMode.Stretch                       # الملاحظات تتمدّد بباقي العرض
     screen.resize(1366, 768)
     screen.show()
     qapp.processEvents()
-    assert screen.table.columnWidth(notes) > 2 * screen.table.columnWidth(emp)
+    keys = [c.key for c in screen.prefs.screen_columns()]
+    emp, notes = keys.index("employee_name"), keys.index("notes")
+    header = screen.table.horizontalHeader()
+    assert header.sectionResizeMode(notes) == header.ResizeMode.Stretch                       # الملاحظات تتمدّد بباقي العرض
+    assert screen_mod.OWNER_MIN_WIDTH <= screen.table.columnWidth(emp) <= screen_mod.OWNER_MAX_WIDTH
+    name_width = screen.table.fontMetrics().horizontalAdvance("أحمد عبد السلام")
+    assert screen.table.columnWidth(emp) >= name_width + 20                                   # الاسم يكفيه العمود
+    assert screen.table.columnWidth(notes) > screen.table.columnWidth(emp)                    # وليس عمودًا كبيرًا وآخر صغيرًا جدًّا
+    assert screen.table.columnWidth(emp) * 3 > screen.table.columnWidth(notes)
+
+
+def test_wrap_text_option_on_screen_and_in_print(env, qapp):
+    seed(env["db"])
+    screen = make_screen()
+    assert screen.wrap.isChecked() and screen.table.wordWrap()
+    assert "td, th { white-space: nowrap; }" not in screen.build_html("print")
+    screen.wrap.setChecked(False)
+    assert not screen.table.wordWrap() and screen.table.textElideMode() == Qt.ElideRight
+    assert all(screen.table.rowHeight(r) == 26 for r in range(screen.table.rowCount()))
+    assert "td, th { white-space: nowrap; }" in screen.build_html("print")
+    screen.wrap.setChecked(True)
+    assert screen.table.wordWrap() and screen.table.textElideMode() == Qt.ElideNone

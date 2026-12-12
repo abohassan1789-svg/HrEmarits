@@ -22,13 +22,17 @@ EXTRA_CSS = """
 .hd img.co { width: auto; height: 74px; padding: 4px 8px; }
 h3 { color: #0B1F3A; font-size: 14px; margin: 12px 0 6px; border-right: 4px solid #FF6B57; padding-right: 8px; }
 td.nm { text-align: center; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
-td.sm { font-size: 10.5px; width: 30%; }
+td.sm { font-size: 10.5px; width: 26%; }
 .inf.c5 { grid-template-columns: repeat(5, 1fr); }
 tr.g1 td { background: #E8EEF7 !important; font-weight: 900; color: #0B1F3A; text-align: right; }
 tr.tot td { background: #0B1F3A !important; color: #fff; font-weight: 900; font-size: 13px; text-align: center; }
 tr.tot td.tl { text-align: right; }
 .pb { color: #087443; } .np { color: #1D4ED8; }
 .empty { text-align: center; color: #64748B; padding: 14px; border: 1px dashed #CBD5E1; border-radius: 8px; }
+"""
+NOWRAP_CSS = """
+td, th { white-space: nowrap; }
+td.sm { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 """
 SUMMARY_TITLES = {"department": "حسب القسم", "nationality": "حسب الجنسية", "employee": "حسب الموظف", "month": "حسب الشهر"}
 
@@ -46,6 +50,7 @@ class OvertimeReportPrint:
     printed_by: str = ""
     printed_at: dt.datetime | None = None
     brand: str = BRAND
+    wrap: bool = True                                           # التفاف النصّ الطويل (بدونه سطر واحد لكلّ خلية)
 
 
 def fmt_date(day: dt.date | None) -> str:
@@ -139,7 +144,7 @@ def build_overtime_html(doc: OvertimeReportPrint) -> str:
     logo = company or logo_uri()
     img = f"<img{' class=co' if company else ''} src='{logo}' alt=''>" if logo else ""
     head_html = f"<div class=hd>{img}<div><h1>{esc(PRINT_TITLE)}</h1><small>{esc(sub)}</small></div><div class=sp></div></div>"
-    css = CSS.replace("{FOOTER}", _css_string(footer)) + EXTRA_CSS
+    css = CSS.replace("{FOOTER}", _css_string(footer)) + EXTRA_CSS + ("" if doc.wrap else NOWRAP_CSS)
     return (f"<!doctype html><html lang=ar dir=rtl><head><meta charset=utf-8><title>{esc(PRINT_TITLE)}</title>"
             f"<style>{css}</style></head><body>{head_html}<div class=wrap>{summary}{sections}</div></body></html>")
 

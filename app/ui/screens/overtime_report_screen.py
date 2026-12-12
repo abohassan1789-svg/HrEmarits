@@ -40,7 +40,7 @@ from app.ui.common.overtime_report_print import SUMMARY_TITLES, OvertimeReportPr
 from app.ui.common.print_choices import ChoiceItem, ChoiceSection, PrintChoiceDialog, PrintChoices, _read
 from app.ui.common.report_columns import ColumnPrefs, ColumnsDialog
 from app.ui.common.report_excel import SummarySheet, write_report_workbook
-from app.ui.common.report_table import begin_fill, fit_heights, fit_rows, style_table
+from app.ui.common.report_table import MIN_ROW_HEIGHT, begin_fill, fit_heights, fit_rows, style_table
 from app.ui.common.theme import BORDER_CARD, GREEN, TEXT_MUTED, toolbar_button_style
 
 REPORT_KEY = "rep_overtime"
@@ -56,7 +56,10 @@ GROUP_ORDER = GROUPS
 CARD_STYLES = {"entries": ("🧮", "#2563EB", "#F5F9FF"), "employees": ("👥", "#7C3AED", "#FAF7FF"),
                "days": ("📅", "#EA580C", "#FFF8F3"), "balance": ("🏦", "#0F766E", "#F2FBF9"),
                "amount": ("💰", "#16A34A", "#F3FCF6")}
-OWNER_MAX_WIDTH = 230            # عمود الموظف أضيق (طلب المستخدم)، وعمود الملاحظات (البيان) يتمدّد بباقي العرض
+# عمود الموظف بقدر أطول اسم + هامش مريح (لا يُقصّ الاسم)، وعمود الملاحظات (البيان) يتمدّد بباقي العرض
+OWNER_EXTRA_WIDTH = 60
+OWNER_MIN_WIDTH = 190
+OWNER_MAX_WIDTH = 340
 TYPE_COLORS = {TYPE_SALARY: "#087443", TYPE_BALANCE: "#1D4ED8"}
 
 
@@ -220,6 +223,11 @@ class OvertimeReportScreen(QWidget):
         self.report_title.setStyleSheet(f"color:{GREEN}; font-weight:900; font-size:17px;")
         row.addWidget(self.report_title)
         row.addStretch(1)
+        self.wrap = QCheckBox("التفاف النصّ")
+        self.wrap.setChecked(True)
+        self.wrap.setToolTip("يلفّ النصّ الطويل (الاسم والملاحظات) على أكثر من سطر في الشاشة والطباعة؛ وبدونه سطر واحد")
+        self.wrap.toggled.connect(lambda _c: self.refresh())
+        row.addWidget(self.wrap)
         self.show_button = self._button("🔍 عرض", "primary", self.refresh)
         self.preview_button = self._button("👁 معاينة", "print", lambda: self.output("preview"))
         self.print_button = self._button("🖨 طباعة", "print", lambda: self.output("print"))
@@ -461,16 +469,21 @@ class OvertimeReportScreen(QWidget):
             else:
                 self._fill_total(r, keys, bold)
         self.table.setUpdatesEnabled(True)
-        # عمود «ملاحظات» (البيان) هو الذي يتمدّد، وعمود الموظف بقدر اسمه (لا يتجاوز 230) فلا يأكل عرض الملاحظات
+        # عمود «ملاحظات» (البيان) يتمدّد بباقي العرض، وعمود الموظف بقدر أطول اسم + هامش (لا يُقصّ الاسم ولا يطغى على الملاحظات)
+        wrap = self.wrap.isChecked()
+        self.table.setWordWrap(wrap)
+        self.table.setTextElideMode(Qt.ElideNone if wrap else Qt.ElideRight)
         notes = keys.index("notes") if "notes" in keys else None
         owner = keys.index("employee_name") if "employee_name" in keys else None
         fit_rows(self.table, notes if notes is not None else owner)
-        header = self.table.horizontalHeader()
-        if owner is not None and notes is not None:
-            if self.table.columnWidth(owner) > OWNER_MAX_WIDTH:
-                header.setSectionResizeMode(owner, QHeaderView.Interactive)
-                self.table.setColumnWidth(owner, OWNER_MAX_WIDTH)
+        if owner is not None:
+            width = min(max(self.table.columnWidth(owner) + OWNER_EXTRA_WIDTH, OWNER_MIN_WIDTH), OWNER_MAX_WIDTH)
+            self.table.horizontalHeader().setSectionResizeMode(owner, QHeaderView.Interactive)
+            self.table.setColumnWidth(owner, width)
         fit_heights(self.table)
+        if not wrap:                                                   # سطر واحد: كلّ الصفوف بالارتفاع الأدنى
+            for r in range(self.table.rowCount()):
+                self.table.setRowHeight(r, MIN_ROW_HEIGHT)
 
     def _fill_row(self, r: int, columns, row: dict) -> None:  # noqa: ANN001
         for c, column in enumerate(columns):
@@ -581,7 +594,7 @@ class OvertimeReportScreen(QWidget):
         group_totals = {g["label"]: g for g in self.service.groups(f, group)} if (group and details) else {}
         return build_overtime_html(OvertimeReportPrint(
             self.prefs.print_columns(), rows, self.service.totals(f), self.subtitle(), group, group_totals, details,
-            summaries, SESSION.username or ""))
+            summaries, SESSION.username or "", wrap=self.wrap.isChecked()))
 
     def output(self, action: str) -> None:
         """معاينة (preview) · طباعة (print) · حفظ PDF (pdf ← صلاحية «تصدير»)."""
