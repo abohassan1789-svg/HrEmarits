@@ -128,6 +128,17 @@ def _rep_overtime() -> QWidget:
     return OvertimeReportScreen()
 
 
+def _movement_report(target: str) -> ScreenFactory:
+    """تقارير الحركات الخمسة (المرحلة 6، القرار 34): شاشة عامّة بتصميم «تقرير الوقت الإضافي»، ولكلّ تقرير صنفه وصلاحياته."""
+
+    def factory() -> QWidget:
+        from app.ui.screens.movement_report_screen import SCREENS
+
+        return SCREENS[target]()
+
+    return factory
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -174,6 +185,9 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "notifications": _notifications,
     # تقرير الوقت الإضافي (المرحلة 6، الحركات: النموذج 1 — كروت ملوّنة وفلاتر وتجميع بالموظف/القسم/الجنسية/الشهر، والطباعة بالقالب «ب»)
     "rep_overtime": _rep_overtime,
+    # تقارير الغيابات والخصومات والمكافآت والسلف والأجازات (المرحلة 6، القرار 34): نفس تصميم «تقرير الوقت الإضافي» وسلوكه
+    **{target: _movement_report(target) for target in ("rep_absences", "rep_deductions", "rep_bonuses", "rep_advances",
+                                                       "rep_leaves")},
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},

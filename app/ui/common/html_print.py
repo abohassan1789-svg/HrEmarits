@@ -32,9 +32,14 @@ _profile = None
 _page = None
 
 
-def page_layout() -> QPageLayout:
-    """A4 طولي بلا هوامش عدا تذييل الصفحات."""
-    return QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait, QMarginsF(0, 0, 0, FOOTER_MM), QPageLayout.Millimeter)
+def _orientation(landscape: bool) -> QPageLayout.Orientation:
+    return QPageLayout.Landscape if landscape else QPageLayout.Portrait
+
+
+def page_layout(landscape: bool = False) -> QPageLayout:
+    """A4 طولي (أو بالعرض ``landscape`` — للتقارير ذات الأعمدة الكثيرة كتقرير الأجازات) بلا هوامش عدا تذييل الصفحات."""
+    return QPageLayout(QPageSize(QPageSize.A4), _orientation(landscape), QMarginsF(0, 0, 0, FOOTER_MM),
+                       QPageLayout.Millimeter)
 
 
 def _engine():
@@ -91,7 +96,7 @@ def _wait(signal, start, *, ok_index: int | None = None) -> bool:
     return result["ok"]
 
 
-def html_to_pdf(page_html: str, path: Path) -> int:
+def html_to_pdf(page_html: str, path: Path, landscape: bool = False) -> int:
     """يكتب ``page_html`` ملفّ PDF في ``path`` ويرجع عدد الصفحات."""
     page = _engine()
     source = preview_dir() / f"print_{uuid.uuid4().hex}.html"
@@ -100,7 +105,7 @@ def html_to_pdf(page_html: str, path: Path) -> int:
         if not _wait(page.loadFinished, lambda: page.load(QUrl.fromLocalFile(str(source))), ok_index=0):
             raise RuntimeError("تعذّر تجهيز صفحة الطباعة.")
         path.parent.mkdir(parents=True, exist_ok=True)
-        if not _wait(page.pdfPrintingFinished, lambda: page.printToPdf(str(path), page_layout()), ok_index=1):
+        if not _wait(page.pdfPrintingFinished, lambda: page.printToPdf(str(path), page_layout(landscape)), ok_index=1):
             raise RuntimeError("تعذّرت كتابة ملفّ PDF.")
     finally:
         try:
@@ -148,18 +153,19 @@ class _Busy:
         QApplication.restoreOverrideCursor()
 
 
-def preview_pdf(title: str, page_html: str) -> Path:
+def preview_pdf(title: str, page_html: str, landscape: bool = False) -> Path:
     """«معاينة»: يكتب الـPDF مؤقّتًا ويفتحه مباشرةً في قارئ PDF (وتُحذف ملفّات المعاينة الأقدم من يوم)."""
     folder = preview_dir()
     _clean_old(folder)
     path = folder / f"{safe_name(title)}_{dt.datetime.now():%Y%m%d_%H%M%S}.pdf"
     with _Busy():
-        html_to_pdf(page_html, path)
+        html_to_pdf(page_html, path, landscape)
     open_file(path)
     return path
 
 
-def save_pdf_dialog(parent, title: str, page_html: str, default_name: str | None = None) -> Path | None:  # noqa: ANN001
+def save_pdf_dialog(parent, title: str, page_html: str, default_name: str | None = None,  # noqa: ANN001
+                    landscape: bool = False) -> Path | None:
     """«حفظ PDF»: نافذة «حفظ باسم» (يختار المستخدم أين يحفظ)، وبعد الحفظ يُفتح الملفّ."""
     from PySide6.QtWidgets import QFileDialog
 
@@ -171,18 +177,18 @@ def save_pdf_dialog(parent, title: str, page_html: str, default_name: str | None
     if path.suffix.lower() != ".pdf":
         path = path.with_suffix(".pdf")
     with _Busy():
-        html_to_pdf(page_html, path)
+        html_to_pdf(page_html, path, landscape)
     open_file(path)
     return path
 
 
-def paint_pdf_on_printer(printer, path: Path) -> int:  # noqa: ANN001
+def paint_pdf_on_printer(printer, path: Path, landscape: bool = False) -> int:  # noqa: ANN001
     """يرسم صفحات الـPDF على ``printer`` (طابعة أو ملفّ PDF) صفحةً صفحة بدقّة ``PRINT_DPI``؛ ويرجع عدد الصفحات."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QPainter
     from PySide6.QtPdf import QPdfDocument
 
-    printer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Portrait, QMarginsF(0, 0, 0, 0),
+    printer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), _orientation(landscape), QMarginsF(0, 0, 0, 0),
                                       QPageLayout.Millimeter))
     document = QPdfDocument()
     document.load(str(path))
@@ -205,12 +211,13 @@ def paint_pdf_on_printer(printer, path: Path) -> int:  # noqa: ANN001
     return pages
 
 
-def print_dialog(parent, title: str, page_html: str) -> bool:  # noqa: ANN001
+def print_dialog(parent, title: str, page_html: str, landscape: bool = False) -> bool:  # noqa: ANN001
     """«طباعة»: نافذة اختيار الطابعة ثم الطباعة (عبر ملفّ PDF مؤقّت)."""
     from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 
     printer = QPrinter(QPrinter.HighResolution)
     printer.setPageSize(QPageSize(QPageSize.A4))
+    printer.setPageOrientation(_orientation(landscape))
     dialog = QPrintDialog(printer, parent)
     dialog.setWindowTitle(f"طباعة — {title}")
     if dialog.exec() != QPrintDialog.Accepted:
@@ -218,8 +225,8 @@ def print_dialog(parent, title: str, page_html: str) -> bool:  # noqa: ANN001
     folder = preview_dir()
     path = folder / f"{safe_name(title)}_{uuid.uuid4().hex[:8]}.pdf"
     with _Busy():
-        html_to_pdf(page_html, path)
-        paint_pdf_on_printer(printer, path)
+        html_to_pdf(page_html, path, landscape)
+        paint_pdf_on_printer(printer, path, landscape)
     return True
 
 
