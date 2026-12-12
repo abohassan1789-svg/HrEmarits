@@ -288,12 +288,21 @@ ESTABLISHMENT_RECORDS_MAP = TableMap(
      FieldMap("DateFinish", "end_date", DATE)),
     notes=("الأيام المتبقّية = تاريخ النهاية − اليوم (تقرير REPALLNAF)، تُحسب في الشاشة ولا تُخزَّن.",))
 
+# عقود الشركة (المرحلة 5): Tb3aqood ← hr.company_contracts بالقاموس 3-7 — نفس حقول سجلات المنشأة (اسم + بداية + نهاية).
+COMPANY_CONTRACTS_MAP = TableMap(
+    "Tb3aqood", "hr.company_contracts", "عقود الشركة", "عقد شركة",
+    (FieldMap("NameBand", "name"),
+     FieldMap("DateFrist", "start_date", DATE),
+     FieldMap("DateFinish", "end_date", DATE)),
+    notes=("الأيام المتبقّية = تاريخ النهاية − اليوم (تقرير REPALLNAF3KK)، تُحسب في الشاشة ولا تُخزَّن.",))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
                                            "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
                                            "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,),
                                            "overtime": (OVERTIME_MAP,), "leaves": (LEAVES_MAP,),
                                            "vehicles": (VEHICLES_MAP,),
-                                           "establishment_records": (ESTABLISHMENT_RECORDS_MAP,)}
+                                           "establishment_records": (ESTABLISHMENT_RECORDS_MAP,),
+                                           "company_contracts": (COMPANY_CONTRACTS_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 

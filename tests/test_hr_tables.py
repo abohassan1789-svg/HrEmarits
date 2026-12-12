@@ -44,7 +44,7 @@ def add_employee(db, name="محمد أحمد", no=1001, basic=3000, housing=1000
 
 
 def test_tables_exist_match_attachment_targets_and_are_commented(db):
-    assert migrator.current_version(db) == 9
+    assert migrator.current_version(db) == 10
     found = {r["table_name"] for r in db.fetch_all(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'hr'")}
     # + سجلّ الراتب (0007) — جدول تابع لملف الموظف، لا شاشة له ولا مرفقات
