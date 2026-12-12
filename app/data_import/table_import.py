@@ -279,11 +279,21 @@ VEHICLES_MAP = TableMap(
     notes=("اسم السائق (Delivery) نصّ حرّ كما في الأكسس — يُنقل كما هو (فيه «الباص الصينى» وليس اسم شخص).",
            "الأيام المتبقّية لكلّ وثيقة = تاريخ النهاية − اليوم، تُحسب في الشاشة ولا تُخزَّن."))
 
+# سجلات المنشأة (المرحلة 5): TbSeglat2 ← hr.establishment_records بالقاموس 3-7 (اسم + بداية + نهاية، لا حقل محسوب).
+# اسم السجلّ فريد في البرنامج الجديد (الأكسس لا يمنع التكرار): إن تكرّر أو فرغ يُنقل بعلامة ويُذكر في التقرير.
+ESTABLISHMENT_RECORDS_MAP = TableMap(
+    "TbSeglat2", "hr.establishment_records", "سجلات المنشأة", "سجلّ منشأة",
+    (FieldMap("NameBand", "name"),
+     FieldMap("DateFrist", "start_date", DATE),
+     FieldMap("DateFinish", "end_date", DATE)),
+    notes=("الأيام المتبقّية = تاريخ النهاية − اليوم (تقرير REPALLNAF)، تُحسب في الشاشة ولا تُخزَّن.",))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
                                            "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
                                            "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,),
                                            "overtime": (OVERTIME_MAP,), "leaves": (LEAVES_MAP,),
-                                           "vehicles": (VEHICLES_MAP,)}
+                                           "vehicles": (VEHICLES_MAP,),
+                                           "establishment_records": (ESTABLISHMENT_RECORDS_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 

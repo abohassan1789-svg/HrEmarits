@@ -104,6 +104,12 @@ def _vehicles() -> QWidget:
     return VehiclesScreen()
 
 
+def _establishment_records() -> QWidget:
+    from app.ui.screens.establishment_records_screen import EstablishmentRecordsScreen
+
+    return EstablishmentRecordsScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -142,6 +148,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "payslip": _payslip,
     # السيارات (المرحلة 5، النموذج 1 = تصميم الغيابات والأجازات: بيانات + وثائق بالأيام المتبقّية + قائمة بفلاتر + طباعة وكشف)
     "vehicles": _vehicles,
+    # سجلات المنشأة (المرحلة 5، النموذج 1 = تصميم الغيابات والسيارات: بيانات + المتبقّي والحالة + قائمة بفلاتر + كشف مطبوع)
+    "establishment_records": _establishment_records,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},
