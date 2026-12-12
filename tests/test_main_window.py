@@ -34,6 +34,20 @@ EXPECTED_MENU = {
 }
 
 
+# ما يظهر فعلًا في القائمة المنبثقة: «تقارير الإشعارات» زرّ واحد بدل الأربعة عشر (المرحلة 6)
+POPUP_MENU = {**EXPECTED_MENU, "التقارير": [*EXPECTED_MENU["التقارير"][:10], "تقارير الإشعارات"]}
+
+
+def menu_keys(section) -> list[str]:  # noqa: ANN001
+    """مفاتيح أزرار القسم في القائمة: أهدافه الظاهرة ثم زرّ المجموعة الواحد (``entry``) بترتيب المجموعات."""
+    keys: list[str] = []
+    for group in section.groups:
+        keys += [t.code for t in group.targets if t.menu]
+        if group.entry is not None:
+            keys.append(group.entry[0])
+    return keys
+
+
 USER = {"id": 7, "username": "manager", "full_name": "مدير النظام", "job_title": "المدير",
         "is_admin": True, "full_access": True}
 
@@ -133,21 +147,27 @@ def test_every_menu_item_is_in_its_popup(window, qapp):
         assert window._popup.geometry().right() < window._rail.geometry().left()   # بجانب الشريط من اليسار
         assert section.title in window._popup_title.text()
         shown = [b.text().split(maxsplit=1)[1] for b in window._popup_buttons.values()]
-        assert shown == EXPECTED_MENU[section.title]
-        assert list(window._popup_buttons) == [t.code for t in section.targets()]
+        assert shown == POPUP_MENU[section.title]
+        assert list(window._popup_buttons) == menu_keys(section)
     window.close_popup()
     assert not window.popup_open()
 
 
 def test_screen_without_factory_says_under_construction(window, qapp):
+    built = {"notifications"}                    # «تقارير الإشعارات» مبنيّة (المرحلة 6) فتفتح شاشتها لا «قيد الإنشاء»
+    total = 0
     for section in reg.SECTIONS:
-        for target in section.targets():
+        names = dict(zip(menu_keys(section), POPUP_MENU[section.title]))
+        for key, name in names.items():
+            if key in built:
+                continue
             window.show_popup(section.id)
-            window._popup_buttons[target.code].click()
+            window._popup_buttons[key].click()
             qapp.processEvents()
-            assert window.messages[-1] == (target.name_ar, mw.UNDER_CONSTRUCTION)
+            assert window.messages[-1] == (name, mw.UNDER_CONSTRUCTION)
             assert not window.popup_open()
-    assert len(window.messages) == sum(len(v) for v in EXPECTED_MENU.values())
+            total += 1
+    assert len(window.messages) == total == sum(len(v) for v in POPUP_MENU.values()) - 1
     assert window.active_rail() == mw.HOME                           # لم تُفتح أيّ شاشة
 
 
@@ -162,7 +182,7 @@ def test_report_buttons_are_separate_report_targets(window, qapp):
     assert not {t.code for t in reports} & set(SCREEN_FACTORIES)
     window._rail_buttons["rep"].click()
     qapp.processEvents()
-    assert list(window._popup_buttons) == [t.code for t in reports]
+    assert list(window._popup_buttons) == [t.code for t in reports[:10]] + ["notifications"]   # الإشعارات زرّ واحد
 
 
 def test_clicking_a_section_toggles_its_popup(window, qapp):

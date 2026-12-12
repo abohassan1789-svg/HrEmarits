@@ -62,6 +62,7 @@ class Target:
     kind: str = "screen"           # screen / report
     actions: tuple[str, ...] = ()  # فارغة = كلّ إجراءات النوع
     icon: str = ""
+    menu: bool = True              # False = لا زرّ له في القائمة (صلاحياته فقط، وتفتحه شاشة تجمعه مع غيره: «الإشعارات»)
 
     def action_codes(self) -> tuple[str, ...]:
         all_codes = tuple(c for c, _a, _e in (REPORT_ACTIONS if self.kind == "report" else SCREEN_ACTIONS))
@@ -78,6 +79,9 @@ class Group:
     title: str | None              # None = دون عنوان فرعي
     targets: tuple[Target, ...]
     icon: str = ""
+    # زرّ واحد في القائمة بدل أزرار أهدافها (التي ``menu=False``): (مفتاح الشاشة، عنوانها، أيقونتها) — يظهر ما دام للمستخدم
+    # «عرض» على أيّ هدف من أهداف المجموعة، وتحجب الشاشة نفسها ما ليس له (المرحلة 6: «تقارير الإشعارات»).
+    entry: tuple[str, str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -160,35 +164,35 @@ SECTIONS: tuple[Section, ...] = (
                    actions=("view", "preview", "print", "export")),
         ), icon="📊"),
         Group("تقارير الإشعارات", (
-            Target("ntf_identity", "انتهاء الهوية", "Identity Expiry", kind="report", icon="🔔",
+            Target("ntf_identity", "انتهاء الهوية", "Identity Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_residence", "انتهاء الإقامة", "Residence Expiry", kind="report", icon="🔔",
+            Target("ntf_residence", "انتهاء الإقامة", "Residence Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_passport", "انتهاء جواز السفر", "Passport Expiry", kind="report", icon="🔔",
+            Target("ntf_passport", "انتهاء جواز السفر", "Passport Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_work_card", "انتهاء بطاقة العمل", "Work Card Expiry", kind="report", icon="🔔",
+            Target("ntf_work_card", "انتهاء بطاقة العمل", "Work Card Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_health_insurance", "انتهاء التأمين الصحي", "Health Insurance Expiry", kind="report", icon="🔔",
+            Target("ntf_health_insurance", "انتهاء التأمين الصحي", "Health Insurance Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_health_card", "انتهاء البطاقة الصحية", "Health Card Expiry", kind="report", icon="🔔",
+            Target("ntf_health_card", "انتهاء البطاقة الصحية", "Health Card Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_employee_contracts", "انتهاء عقود الموظفين", "Employee Contracts Expiry", kind="report",
+            Target("ntf_employee_contracts", "انتهاء عقود الموظفين", "Employee Contracts Expiry", kind="report", menu=False,
                    icon="🔔", actions=("view", "preview", "print", "export")),
-            Target("ntf_vehicle_license", "انتهاء ترخيص السيارات", "Vehicle License Expiry", kind="report", icon="🔔",
+            Target("ntf_vehicle_license", "انتهاء ترخيص السيارات", "Vehicle License Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_vehicle_insurance", "انتهاء تأمين السيارات", "Vehicle Insurance Expiry", kind="report",
+            Target("ntf_vehicle_insurance", "انتهاء تأمين السيارات", "Vehicle Insurance Expiry", kind="report", menu=False,
                    icon="🔔", actions=("view", "preview", "print", "export")),
-            Target("ntf_vehicle_ad_permit", "انتهاء تصريح إعلان المركبة", "Vehicle Ad Permit Expiry", kind="report",
+            Target("ntf_vehicle_ad_permit", "انتهاء تصريح إعلان المركبة", "Vehicle Ad Permit Expiry", kind="report", menu=False,
                    icon="🔔", actions=("view", "preview", "print", "export")),
             Target("ntf_food_transport", "انتهاء تصريح نقل مواد غذائية", "Food Transport Permit Expiry",
-                   kind="report", icon="🔔", actions=("view", "preview", "print", "export")),
-            Target("ntf_driving_license", "انتهاء رخصة القيادة", "Driving License Expiry", kind="report", icon="🔔",
+                   kind="report", menu=False, icon="🔔", actions=("view", "preview", "print", "export")),
+            Target("ntf_driving_license", "انتهاء رخصة القيادة", "Driving License Expiry", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_establishment", "إشعارات المنشأة", "Establishment Notices", kind="report", icon="🔔",
+            Target("ntf_establishment", "إشعارات المنشأة", "Establishment Notices", kind="report", menu=False, icon="🔔",
                    actions=("view", "preview", "print", "export")),
-            Target("ntf_company_contracts", "إشعارات عقود الشركة", "Company Contracts Notices", kind="report",
+            Target("ntf_company_contracts", "إشعارات عقود الشركة", "Company Contracts Notices", kind="report", menu=False,
                    icon="🔔", actions=("view", "preview", "print", "export")),
-        ), icon="🔔"),
+        ), icon="🔔", entry=("notifications", "تقارير الإشعارات", "🔔")),
     )),
     Section("set", "الإعدادات", "Settings", "⚙", groups=(
         Group(None, (

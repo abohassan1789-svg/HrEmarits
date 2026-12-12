@@ -116,6 +116,12 @@ def _company_contracts() -> QWidget:
     return CompanyContractsScreen()
 
 
+def _notifications() -> QWidget:
+    from app.ui.screens.notifications_screen import NotificationsScreen
+
+    return NotificationsScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -158,6 +164,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "establishment_records": _establishment_records,
     # عقود الشركة (المرحلة 5، بتصميم «سجلات المنشأة» نفسه بقرار المستخدم: اسم العقد + بداية + نهاية، والمتبقّي والحالة، وكشف مطبوع)
     "company_contracts": _company_contracts,
+    # تقارير الإشعارات (المرحلة 6، النموذج 2: لوحة بأزرار الـ14 إشعارًا وجدول المختار؛ الطباعة بالقالب «ب»)
+    "notifications": _notifications,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},

@@ -362,7 +362,8 @@ class MainWindow(QMainWindow):
         self.close_popup()
         item = find_item(self.tree, key)
         module = None if item is None else item["module"]
-        if module is None or not self._can(view_code(module, key)):
+        codes = (item or {}).get("view_codes") or ([view_code(module, key)] if module is not None else [])
+        if module is None or not any(self._can(code) for code in codes):
             _info(self, "الصلاحيات", NO_PERMISSION, QMessageBox.Warning)
             return None
         window = self.open_windows.get(key)
