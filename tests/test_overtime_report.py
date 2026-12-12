@@ -423,3 +423,17 @@ def test_column_choice_is_saved_per_user(env, qapp):
     screen.prefs.save()
     again = make_screen()
     assert again.table.columnCount() == 11 and "notes" not in again.prefs.print
+
+
+def test_screen_notes_column_is_wide_and_employee_column_narrow(env, qapp):
+    seed(env["db"])
+    screen = make_screen()
+    keys = [c.key for c in screen.prefs.screen_columns()]
+    emp, notes = keys.index("employee_name"), keys.index("notes")
+    assert screen.table.columnWidth(emp) <= screen_mod.OWNER_MAX_WIDTH
+    header = screen.table.horizontalHeader()
+    assert header.sectionResizeMode(notes) == header.ResizeMode.Stretch                       # الملاحظات تتمدّد بباقي العرض
+    screen.resize(1366, 768)
+    screen.show()
+    qapp.processEvents()
+    assert screen.table.columnWidth(notes) > 2 * screen.table.columnWidth(emp)

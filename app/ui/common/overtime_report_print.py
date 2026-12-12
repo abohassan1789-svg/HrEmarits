@@ -22,7 +22,7 @@ EXTRA_CSS = """
 .hd img.co { width: auto; height: 74px; padding: 4px 8px; }
 h3 { color: #0B1F3A; font-size: 14px; margin: 12px 0 6px; border-right: 4px solid #FF6B57; padding-right: 8px; }
 td.nm { text-align: center; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
-td.sm { font-size: 10.5px; }
+td.sm { font-size: 10.5px; width: 30%; }
 .inf.c5 { grid-template-columns: repeat(5, 1fr); }
 tr.g1 td { background: #E8EEF7 !important; font-weight: 900; color: #0B1F3A; text-align: right; }
 tr.tot td { background: #0B1F3A !important; color: #fff; font-weight: 900; font-size: 13px; text-align: center; }

@@ -22,8 +22,8 @@ from typing import Any
 
 from PySide6.QtCore import QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from app.security.session import SESSION
 from app.services.employee_lookup import EMPLOYEE_COLUMNS, employee_source
@@ -56,6 +56,7 @@ GROUP_ORDER = GROUPS
 CARD_STYLES = {"entries": ("🧮", "#2563EB", "#F5F9FF"), "employees": ("👥", "#7C3AED", "#FAF7FF"),
                "days": ("📅", "#EA580C", "#FFF8F3"), "balance": ("🏦", "#0F766E", "#F2FBF9"),
                "amount": ("💰", "#16A34A", "#F3FCF6")}
+OWNER_MAX_WIDTH = 230            # عمود الموظف أضيق (طلب المستخدم)، وعمود الملاحظات (البيان) يتمدّد بباقي العرض
 TYPE_COLORS = {TYPE_SALARY: "#087443", TYPE_BALANCE: "#1D4ED8"}
 
 
@@ -460,8 +461,15 @@ class OvertimeReportScreen(QWidget):
             else:
                 self._fill_total(r, keys, bold)
         self.table.setUpdatesEnabled(True)
+        # عمود «ملاحظات» (البيان) هو الذي يتمدّد، وعمود الموظف بقدر اسمه (لا يتجاوز 230) فلا يأكل عرض الملاحظات
+        notes = keys.index("notes") if "notes" in keys else None
         owner = keys.index("employee_name") if "employee_name" in keys else None
-        fit_rows(self.table, owner)
+        fit_rows(self.table, notes if notes is not None else owner)
+        header = self.table.horizontalHeader()
+        if owner is not None and notes is not None:
+            if self.table.columnWidth(owner) > OWNER_MAX_WIDTH:
+                header.setSectionResizeMode(owner, QHeaderView.Interactive)
+                self.table.setColumnWidth(owner, OWNER_MAX_WIDTH)
         fit_heights(self.table)
 
     def _fill_row(self, r: int, columns, row: dict) -> None:  # noqa: ANN001
