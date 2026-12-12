@@ -193,6 +193,8 @@
 | `dateFoodFInish` | `food_permit_end_date` | نهاية تصريح نقل مواد غذائية — إشعار | date |
 | `dateROKiadaInish` | `driving_license_end_date` | انتهاء رخصة القيادة — إشعار | date |
 
+**شاشة «السيارات» (القرار 29، 2026-12-12):** الأيام المتبقّية = تاريخ النهاية − اليوم (حساب في الشاشة والتقارير، لا يُخزَّن)؛ **اسم السائق نصّ حرّ**؛ و**رقم اللوحة مطلوب ولا يتكرّر** (السكريبت `0008_vehicles_plate_unique.sql`: فهرس فريد على `lower(btrim(plate_no))`) — الأكسس لا يمنع التكرار.
+
 ### 3-7) `TbSeglat2` ← `hr.establishment_records` (سجلات المنشأة) · `Tb3aqood` ← `hr.company_contracts` (عقود الشركة)
 جدولان بالتصميم نفسه:
 

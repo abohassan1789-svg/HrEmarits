@@ -98,6 +98,12 @@ def _payslip() -> QWidget:
     return PayslipScreen()
 
 
+def _vehicles() -> QWidget:
+    from app.ui.screens.vehicles_screen import VehiclesScreen
+
+    return VehiclesScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -134,6 +140,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "leaves": _leaves,
     # إيصال الراتب + كشف حساب موظف (المرحلة 5، النموذج 1: التفاصيل يمينًا وكشف الحساب يسارًا؛ راتب لكلّ شهر في الفترة)
     "payslip": _payslip,
+    # السيارات (المرحلة 5، النموذج 1 = تصميم الغيابات والأجازات: بيانات + وثائق بالأيام المتبقّية + قائمة بفلاتر + طباعة وكشف)
+    "vehicles": _vehicles,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},

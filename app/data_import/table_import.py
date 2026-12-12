@@ -252,10 +252,38 @@ LEAVES_MAP = TableMap(
            "حركة لموظف غير موجود في ملف الموظفين بالأكسس (محذوف أو بلا موظف) لا تُنقل، وتُذكر تحت «لم يُنقل» "
            "(قرار المستخدم 2026-12-11)."))
 
+# السيارات (المرحلة 5): TbCAR ← hr.vehicles بالقاموس 3-6 (لا موظف ولا حقل محسوب). اسم السائق نصّ حرّ كالأكسس (قرار
+# المستخدم 2026-12-12). ورقم اللوحة فريد في البرنامج الجديد (الأكسس لا يمنع التكرار): إن تكرّر أو فرغ في الأكسس يُنقل
+# السجلّ بعلامة واضحة ويُذكر في التقرير (لا يُسقط سجلّ).
+VEHICLES_MAP = TableMap(
+    "TbCAR", "hr.vehicles", "السيارات", "سيارة",
+    (FieldMap("number", "entry_no", INT),
+     FieldMap("NameCar", "vehicle_name"),
+     FieldMap("Typemark", "vehicle_type"),
+     FieldMap("Numberlouh", "plate_no"),
+     FieldMap("feeah", "category"),
+     FieldMap("emara", "emirate"),
+     FieldMap("year1", "model_year"),
+     FieldMap("Delivery", "driver_name"),
+     FieldMap("Comptaam", "insurance_company"),
+     FieldMap("datetarkhis", "license_start_date", DATE),
+     FieldMap("datetarkhisFin", "license_end_date", DATE),
+     FieldMap("datefirsTaa", "insurance_start_date", DATE),
+     FieldMap("datetfinTaam", "insurance_end_date", DATE),
+     FieldMap("dateE3lanMarkF", "ad_permit_start_date", DATE),
+     FieldMap("dateE3lanMarkFinish", "ad_permit_end_date", DATE),
+     FieldMap("dateFoodF", "food_permit_start_date", DATE),
+     FieldMap("dateFoodFInish", "food_permit_end_date", DATE),
+     FieldMap("dateROKiadaInish", "driving_license_end_date", DATE)),
+    unique_text="plate_no",
+    notes=("اسم السائق (Delivery) نصّ حرّ كما في الأكسس — يُنقل كما هو (فيه «الباص الصينى» وليس اسم شخص).",
+           "الأيام المتبقّية لكلّ وثيقة = تاريخ النهاية − اليوم، تُحسب في الشاشة ولا تُخزَّن."))
+
 GROUPS: dict[str, tuple[TableMap, ...]] = {"settings": SETTINGS_MAPS, "employees": (EMPLOYEES_MAP,),
                                            "absences": (ABSENCES_MAP,), "bonuses": (BONUSES_MAP,),
                                            "deductions": (DEDUCTIONS_MAP,), "advances": (ADVANCES_MAP,),
-                                           "overtime": (OVERTIME_MAP,), "leaves": (LEAVES_MAP,)}
+                                           "overtime": (OVERTIME_MAP,), "leaves": (LEAVES_MAP,),
+                                           "vehicles": (VEHICLES_MAP,)}
 FLOAT_TOLERANCE = 1e-6
 
 
@@ -536,5 +564,5 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
     return path
 
 
-__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "ABSENCES_MAP", "BONUSES_MAP", "LEAVES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
+__all__ = ["FieldMap", "TableMap", "SETTINGS_MAPS", "EMPLOYEES_MAP", "ABSENCES_MAP", "BONUSES_MAP", "LEAVES_MAP", "VEHICLES_MAP", "GROUPS", "read_photo", "DataImportError", "ImportResult", "TableResult",
            "run_import", "clean_value", "write_report"]

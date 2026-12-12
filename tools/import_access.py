@@ -12,7 +12,8 @@
   ``employees`` (ملف الموظفين — بعد ``settings``) · ``absences`` (الغيابات — بعد ``employees``) ·
   ``bonuses`` (المكافآت — بعد ``employees``) · ``deductions`` (الخصومات — بعد ``employees``) ·
   ``advances`` (السلف — بعد ``employees``) · ``overtime`` (الإضافي — بعد ``employees``) ·
-  ``leaves`` (الأجازات — بعد ``employees`` و``settings``)؛ وتُضاف مجموعة لكلّ شاشة بعد بنائها.
+  ``leaves`` (الأجازات — بعد ``employees`` و``settings``) و
+  ``vehicles`` (السيارات — مستقلّة)؛ وتُضاف مجموعة لكلّ شاشة بعد بنائها.
 * يقرأ **نسخة** من ``Rev1\\data2.accdb`` (أو ``--source``) في ``%LOCALAPPDATA%\\AHCODE_HR\\import``؛ والأصل لا يُفتح.
 * التقرير في ``import_reports\\`` (لا يُرفع إلى GitHub). رمز الخروج 0 إن نُقل وطابق، و2 إن تُرُوجِع.
 * لا يُنفّذ سكريبتات القاعدة: البرنامج نفسه يُنشئ الجداول عند فتحه (ومع الخادم المؤقّت تُنفَّذ قبل النقل).
