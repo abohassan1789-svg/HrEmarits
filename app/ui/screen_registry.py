@@ -92,6 +92,12 @@ def _leaves() -> QWidget:
     return LeavesScreen()
 
 
+def _payslip() -> QWidget:
+    from app.ui.screens.payslip_screen import PayslipScreen
+
+    return PayslipScreen()
+
+
 def _settings(target: str) -> ScreenFactory:
     """شاشات «الإعدادات» الستّ (المرحلة 5): صنف واحد عامّ، ولكلّ جدول صنف صغير."""
 
@@ -126,6 +132,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "overtime": _overtime,
     # الأجازات (المرحلة 5، النموذج 1 = تصميم الغيابات + معادلة الرصيد + طباعة «طلب أجازة»؛ لا أجازة جماعية)
     "leaves": _leaves,
+    # إيصال الراتب + كشف حساب موظف (المرحلة 5، النموذج 1: التفاصيل يمينًا وكشف الحساب يسارًا؛ راتب لكلّ شهر في الفترة)
+    "payslip": _payslip,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},
