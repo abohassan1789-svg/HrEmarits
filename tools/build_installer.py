@@ -1,4 +1,4 @@
-"""يبني المثبّت النهائي ``release\AH-CODE-Setup-<الإصدار>.exe`` (Inno Setup 6) من حزمة PyInstaller.
+"""يبني المثبّت النهائي ``release\AH-CODE-HR-Setup-<الإصدار>.exe`` (Inno Setup 6) من حزمة PyInstaller.
 
     python tools/build_installer.py            # يبني الـexe أوّلًا ثم المثبّت
     python tools/build_installer.py --skip-exe # يعيد المثبّت فقط من الحزمة الموجودة
@@ -91,7 +91,7 @@ def main() -> int:
     print(" ".join(cmd))
     rc = subprocess.call(cmd, cwd=ROOT / "installer")
     if rc == 0:
-        out = ROOT / "release" / f"AH-CODE-Setup-{APP_VERSION}.exe"
+        out = ROOT / "release" / f"AH-CODE-HR-Setup-{APP_VERSION}.exe"
         print(f"تمّ: {out}  ({out.stat().st_size / 1_048_576:,.0f} م.ب)")
     return rc
 

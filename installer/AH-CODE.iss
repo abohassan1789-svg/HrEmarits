@@ -1,8 +1,9 @@
 ﻿; ============================================================================
-;  مثبّت برنامج AH-CODE HR (برنامج المقاولات) — Inno Setup 6
-;  ملف جديد خالص (لا يعتمد على أيّ مثبّت سابق لأيّ برنامج آخر).
+;  مثبّت برنامج AH-CODE HR (برنامج الموارد البشرية) — Inno Setup 6
+;  منقول من مثبّت برنامج أحمد نور (E:\PostGre\AhmedNour) بالسلوك نفسه، لكنّه **برنامج مستقلّ** عنه: AppId مختلف
+;  ومجلّد تثبيت ومجلّد بيانات (AHCODE_HR) وملف تشغيل (AH-CODE-HR.exe) خاصّة به، فيُثبَّت البرنامجان معًا على الجهاز نفسه.
 ;
-;  البناء:  python tools/build_installer.py   (يبني ملف exe ثم يصدر release\AH-CODE-Setup-<الإصدار>.exe)
+;  البناء:  python tools/build_installer.py   (يبني ملف exe ثم يصدر release\AH-CODE-HR-Setup-<الإصدار>.exe)
 ;
 ;  ما يفعله المثبّت:
 ;   * ينسخ البرنامج بكلّ مكتبّاته ومحرّك الطباعة (حزمة PyInstaller) — فلا يحتاج الجهاز إلى بايثون ولا إلى أيّ تثبيت يدويّ؛
@@ -11,7 +12,7 @@
 ;   * على الجهاز الرئيسي (localhost): إن كان الخادم يعمل والقاعدة غير موجودة أنشأها؛ وتُنفَّذ سكريبتات الهيكل
 ;     تلقائيًّا عند أوّل فتح للبرنامج؛
 ;   * على أجهزة الشبكة: يُكتب عنوان الجهاز الرئيسي فقط (ولا يُنشأ شيء على الخادم البعيد)؛
-;   * اختصار سطح المكتب «AH-CODE HR» بالأيقونة المختارة، واختصار قائمة ابدأ، وإزالة التثبيت؛
+;   * اختصار سطح المكتب «HR AHCODE» (قرار المستخدم) بأيقونة أحمد نور، واختصار قائمة ابدأ، وإزالة التثبيت؛
 ;   * النسخ الاحتياطي (منقول من HrGAD، 2026-12-03): صفحة «مجلّد النسخ الاحتياطي» — المجلّد المختار يصير مجلّد
 ;     **كلّ** النسخ على هذا الجهاز (اليدوية والتلقائية والنسخة قبل التحديث)، ويُحفظ في backup_settings.json؛
 ;     وأدوات PostgreSQL 18 (pg_dump / pg_restore / psql) في {app}\pgtools لأجهزة الشبكة التي ليس عليها PostgreSQL؛
@@ -21,22 +22,24 @@
 ;   * ولا يضمّ خادم PostgreSQL ولا أيّ بيانات ولا ملف أكسس ولا كلمة مرور.
 ;
 ;  التثبيت الصامت (اختياري):
-;   AH-CODE-Setup-1.3.1.exe /VERYSILENT /DBHOST=192.168.1.10 /DBPORT=5432 /DBNAME=HrEmarats /DBUSER=postgres /DBPASSWORD=...
-;                           [/BACKUPDIR=D:\AHN-Backups]
-;  وإعادة سؤال الاتصال فوق تثبيت قديم (يتخطّاه المثبّت افتراضيًّا ليُبقي الإعداد):  AH-CODE-Setup-1.3.1.exe /RECONFIGURE=1
+;   AH-CODE-HR-Setup-1.0.0.exe /VERYSILENT /DBHOST=192.168.1.10 /DBPORT=5432 /DBNAME=HrEmarats /DBUSER=postgres /DBPASSWORD=...
+;                           [/BACKUPDIR=D:\HR-Backups]
+;  وإعادة سؤال الاتصال فوق تثبيت قديم (يتخطّاه المثبّت افتراضيًّا ليُبقي الإعداد):  AH-CODE-HR-Setup-1.0.0.exe /RECONFIGURE=1
 ; ============================================================================
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.1"
+  #define MyAppVersion "1.0.0"
 #endif
 #define MyAppName      "AH-CODE HR"
-#define MyAppExeName   "AH-CODE.exe"
+#define MyAppExeName   "AH-CODE-HR.exe"
+#define MyShortcutName "HR AHCODE"
 #define MyDataDirName  "AHCODE_HR"
-#define MyBuildDir     "..\build\exe\dist\AH-CODE"
+#define MyBuildDir     "..\build\exe\dist\AH-CODE-HR"
 #define MyPgToolsDir   "..\build\pgtools"
 
 [Setup]
-AppId={{8F4B2C1E-6A3D-4D7B-9E15-AC0DE0A1B2C3}
+; AppId خاصّ ببرنامج الموارد البشرية — **لا يُنسخ من أحمد نور أبدًا** (لو تطابقا لكتب كلٌّ منهما فوق الآخر)
+AppId={{703C53AA-A981-4E51-B761-5D0F4EC65E51}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
@@ -47,7 +50,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\release
-OutputBaseFilename=AH-CODE-Setup-{#MyAppVersion}
+OutputBaseFilename=AH-CODE-HR-Setup-{#MyAppVersion}
 SetupIconFile=..\app\assets\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -121,7 +124,7 @@ Source: "{#MyPgToolsDir}\*"; DestDir: "{app}\pgtools"; Flags: ignoreversion recu
 Source: "README_AR.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\app\assets\app_icon_desktop.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyShortcutName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\app\assets\app_icon_desktop.ico"; Tasks: desktopicon
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\app\assets\app_icon_desktop.ico"
 Name: "{group}\دليل التشغيل"; Filename: "{app}\README_AR.txt"
 ; يفتح مجلّد النسخ **الحالي** دائمًا (حتى لو غُيِّر من البرنامج بعد التثبيت)
@@ -309,7 +312,7 @@ begin
     Result := Result + CustomMessage('ReadyBackupKeep');
 end;
 
-{ سطر النتيجة الذي يكتبه AH-CODE.exe (مسار النسخة قبل التحديث أو سبب فشلها) }
+{ سطر النتيجة الذي يكتبه AH-CODE-HR.exe (مسار النسخة قبل التحديث أو سبب فشلها) }
 function ReadResult(const ResFile: String): String;
 var
   Txt: AnsiString;

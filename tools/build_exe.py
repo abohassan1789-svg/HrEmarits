@@ -1,4 +1,4 @@
-"""يبني ملف التشغيل (PyInstaller، onedir) في ``build\\exe\\dist\\AH-CODE`` — الخطوة الأولى من بناء المثبّت.
+"""يبني ملف التشغيل (PyInstaller، onedir) في ``build\\exe\\dist\\AH-CODE-HR`` — الخطوة الأولى من بناء المثبّت.
 
     python tools/build_exe.py
 
@@ -21,7 +21,7 @@ from app import APP_NAME, APP_SUBTITLE, APP_VERSION  # noqa: E402
 
 BUILD = ROOT / "build" / "exe"
 DIST = BUILD / "dist"
-OUT = DIST / "AH-CODE"
+OUT = DIST / "AH-CODE-HR"
 
 
 def write_version_info() -> Path:
@@ -36,8 +36,8 @@ VSVersionInfo(
       StringStruct('CompanyName', 'AH-CODE HR'),
       StringStruct('FileDescription', '{APP_NAME} - {APP_SUBTITLE}'),
       StringStruct('FileVersion', '{APP_VERSION}'),
-      StringStruct('InternalName', 'AH-CODE'),
-      StringStruct('OriginalFilename', 'AH-CODE.exe'),
+      StringStruct('InternalName', 'AH-CODE-HR'),
+      StringStruct('OriginalFilename', 'AH-CODE-HR.exe'),
       StringStruct('ProductName', '{APP_NAME}'),
       StringStruct('ProductVersion', '{APP_VERSION}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
@@ -82,7 +82,7 @@ def main() -> int:
         return rc
     trim_bundle(OUT)
     internal = OUT / "_internal"
-    required = [OUT / "AH-CODE.exe", internal / "app" / "assets" / "app_icon.ico",
+    required = [OUT / "AH-CODE-HR.exe", internal / "app" / "assets" / "app_icon.ico",
                 internal / "app" / "assets" / "home" / "company_logo.png",
                 internal / "app" / "database" / "migrations" / "0001_schemas.sql"]
     missing = [str(p) for p in required if not p.exists()]

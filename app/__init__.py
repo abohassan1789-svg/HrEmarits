@@ -3,7 +3,7 @@
 APP_NAME = "AH-CODE HR"
 APP_SUBTITLE = "برنامج الموارد البشرية"
 APP_TITLE = f"{APP_NAME} — {APP_SUBTITLE}"
-APP_VERSION = "0.1.0"
+APP_VERSION = "1.0.0"
 # اسم مجلّد البرنامج في %ProgramData% (ملف الاتصال والنسخ الاحتياطي) و%LOCALAPPDATA% (السجلّات) — خاصّ بهذا المشروع،
 # ومختلف عن مجلّد برنامج أحمد نور حتى لا يختلط ملفّا الاتصال على الجهاز نفسه.
 APP_DIRNAME = "AHCODE_HR"

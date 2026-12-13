@@ -44,7 +44,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="AH-CODE",
+    name="AH-CODE-HR",
     debug=False,
     strip=False,
     upx=False,
@@ -55,5 +55,5 @@ exe = EXE(
 coll = COLLECT(
     exe, a.binaries, a.datas,
     strip=False, upx=False,
-    name="AH-CODE",
+    name="AH-CODE-HR",
 )

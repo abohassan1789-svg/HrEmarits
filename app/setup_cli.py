@@ -1,6 +1,6 @@
 r"""إعداد الاتصال من سطر الأوامر — يستدعيه مثبّت البرنامج بعد النسخ (دون واجهة).
 
-    AH-CODE.exe --setup-connection --host localhost --port 5432 --db HrEmarats --user postgres
+    AH-CODE-HR.exe --setup-connection --host localhost --port 5432 --db HrEmarats --user postgres
                 --password-file <ملف مؤقّت>
 
 * يكتب ملف الاتصال ``%ProgramData%AHCODE_HR\connection.json`` وكلمة المرور فيه مشفّرة بـDPAPI
@@ -60,7 +60,7 @@ _TIMEOUT = 8
 
 
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="AH-CODE", add_help=False)
+    p = argparse.ArgumentParser(prog="AH-CODE-HR", add_help=False)
     p.add_argument("--setup-connection", action="store_true")
     p.add_argument("--host", default="localhost")
     p.add_argument("--port", default=str(cc.DEFAULT_PORT))
