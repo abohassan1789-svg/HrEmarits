@@ -134,6 +134,18 @@ def _rep_salaries() -> QWidget:
     return SalaryReportScreen()
 
 
+def _rep_leave_calc_month() -> QWidget:
+    from app.ui.screens.leave_calc_screen import LeaveCalcMonthScreen
+
+    return LeaveCalcMonthScreen()
+
+
+def _rep_leave_calc_days() -> QWidget:
+    from app.ui.screens.leave_calc_screen import LeaveCalcDaysScreen
+
+    return LeaveCalcDaysScreen()
+
+
 def _movement_report(target: str) -> ScreenFactory:
     """تقارير الحركات الخمسة (المرحلة 6، القرار 34): شاشة عامّة بتصميم «تقرير الوقت الإضافي»، ولكلّ تقرير صنفه وصلاحياته."""
 
@@ -196,6 +208,9 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
                                                        "rep_leaves")},
     # تقرير الرواتب (المرحلة 6، القرار 35): النموذج 2 «مسيّر الرواتب» — رأس الاستحقاقات | الاستقطاعات، الطباعة A4 بالعرض
     "rep_salaries": _rep_salaries,
+    # حاسبتا الأجازات (المرحلة 6، القرار 36): النموذج 1 — شاشتان مستقلّتان (بالشهر · بالأيام) بصلاحيات كلٍّ منهما
+    "rep_leave_calc_month": _rep_leave_calc_month,
+    "rep_leave_calc_days": _rep_leave_calc_days,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},
