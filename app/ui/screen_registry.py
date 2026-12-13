@@ -146,6 +146,12 @@ def _rep_leave_calc_days() -> QWidget:
     return LeaveCalcDaysScreen()
 
 
+def _rep_employee_data() -> QWidget:
+    from app.ui.screens.employee_data_screen import EmployeeDataScreen
+
+    return EmployeeDataScreen()
+
+
 def _movement_report(target: str) -> ScreenFactory:
     """تقارير الحركات الخمسة (المرحلة 6، القرار 34): شاشة عامّة بتصميم «تقرير الوقت الإضافي»، ولكلّ تقرير صنفه وصلاحياته."""
 
@@ -211,6 +217,8 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     # حاسبتا الأجازات (المرحلة 6، القرار 36): النموذج 1 — شاشتان مستقلّتان (بالشهر · بالأيام) بصلاحيات كلٍّ منهما
     "rep_leave_calc_month": _rep_leave_calc_month,
     "rep_leave_calc_days": _rep_leave_calc_days,
+    # تقرير بيانات الموظفين (المرحلة 6، القرار 37): النموذج 1 — فلاتر الأكسس + القسم، الحالة «نشط» افتراضيًّا، بلا راتب
+    "rep_employee_data": _rep_employee_data,
     # الإعدادات (المرحلة 5، النموذج 1): الأقسام · المهن · أنواع التعيين · الجنسيات · حالات الموظف · أنواع الأجازات
     **{target: _settings(target) for target in ("departments", "professions", "employment_types", "nationalities",
                                                  "employee_statuses", "leave_types")},
