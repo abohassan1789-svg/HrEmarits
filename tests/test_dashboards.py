@@ -1,4 +1,4 @@
-"""اختبارات «لوحات تأشيرية» (القرار 38): خمس لوحات بأزرارها وصلاحياتها ``dash.<اللوحة>.view / print``.
+"""اختبارات «لوحة المؤشرات» (القرار 38): خمس لوحات بأزرارها وصلاحياتها ``dash.<اللوحة>.view / print``.
 
 * كلّ رقم في اللوحة = رقم التقرير الذي يفتحه بنفس الفلاتر (الحركات ← تقارير الحركات · الرواتب ← مجموع مسيّر كلّ شهر).
 * الإشعارات بحالتها اليوم بشرائح منتهية · 15 · 16–30 · 31–60 · سارية · بلا تاريخ؛ والقسم/الجنسية/«النشطون» على وثائق الموظفين فقط.
@@ -125,7 +125,7 @@ def board(key: str, opener=None):  # noqa: ANN001, ANN201
 # ---- القائمة والصلاحيات -------------------------------------------------------------------------------------
 def test_section_has_five_boards_each_with_view_and_print():
     section = reg.section("dash")
-    assert section.title == "لوحات تأشيرية"
+    assert section.title == "لوحة المؤشرات"
     assert [t.code for t in section.targets()] == list(BOARDS)
     assert [t.name_ar for t in section.targets()] == ["النظرة العامة", "الموظفون", "الإشعارات", "الحركات", "الرواتب"]
     assert all(t.action_codes() == ("view", "print") and t.menu for t in section.targets())

@@ -164,7 +164,7 @@ def _movement_report(target: str) -> ScreenFactory:
 
 
 def _dashboard(target: str) -> ScreenFactory:
-    """لوحات تأشيرية (القرار 38): خمس لوحات بشاشة أساس واحدة، ولكلّ لوحة صنفها وصلاحياتها ``dash.<اللوحة>.*``."""
+    """لوحة المؤشرات (القرار 38): خمس لوحات بشاشة أساس واحدة، ولكلّ لوحة صنفها وصلاحياتها ``dash.<اللوحة>.*``."""
 
     def factory() -> QWidget:
         from app.ui.screens.dashboard_screen import BOARDS
@@ -230,7 +230,7 @@ SCREEN_FACTORIES: dict[str, ScreenFactory] = {
     "rep_leave_calc_days": _rep_leave_calc_days,
     # تقرير بيانات الموظفين (المرحلة 6، القرار 37): النموذج 1 — فلاتر الأكسس + القسم، الحالة «نشط» افتراضيًّا، بلا راتب
     "rep_employee_data": _rep_employee_data,
-    # لوحات تأشيرية (القرار 38، اختيار «الخمسة» من المعرض): النظرة العامة (النموذج 1) · الموظفون (2) · الإشعارات (3) ·
+    # لوحة المؤشرات (القرار 38، اختيار «الخمسة» من المعرض): النظرة العامة (النموذج 1) · الموظفون (2) · الإشعارات (3) ·
     # الحركات (4) · الرواتب (5) — كلّ كرت لمن له «عرض» تقريره، والضغط يفتح لوحة جانبية + «فتح التقرير» بنفس الفلاتر
     **{target: _dashboard(target) for target in ("dash_overview", "dash_employees", "dash_notifications",
                                                   "dash_movements", "dash_salaries")},
