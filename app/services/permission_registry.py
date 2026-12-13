@@ -194,6 +194,18 @@ SECTIONS: tuple[Section, ...] = (
                    icon="🔔", actions=("view", "preview", "print", "export")),
         ), icon="🔔", entry=("notifications", "تقارير الإشعارات", "🔔")),
     )),
+    # لوحات تأشيرية (طلب المستخدم 2026-12-13، القرار 38): خمس لوحات، لكلّ لوحة زرّها وصلاحياتها (عرض · طباعة)؛ وداخل
+    # اللوحة كلّ كرت/رسم يظهر فقط لمن له «عرض» التقرير الذي يأخذ منه أرقامه (rep.rep_salaries.view للرواتب، rep.ntf_*.view …).
+    Section("dash", "لوحات تأشيرية", "Dashboards", "📈", groups=(
+        Group(None, (
+            Target("dash_overview", "النظرة العامة", "Overview", kind="report", icon="🧭", actions=("view", "print")),
+            Target("dash_employees", "الموظفون", "Employees", kind="report", icon="👥", actions=("view", "print")),
+            Target("dash_notifications", "الإشعارات", "Notifications", kind="report", icon="🔔",
+                   actions=("view", "print")),
+            Target("dash_movements", "الحركات", "Movements", kind="report", icon="🔁", actions=("view", "print")),
+            Target("dash_salaries", "الرواتب", "Salaries", kind="report", icon="💰", actions=("view", "print")),
+        ), icon="📈"),
+    )),
     Section("set", "الإعدادات", "Settings", "⚙", groups=(
         Group(None, (
             Target("departments", "الأقسام", "Departments", icon="🏬", actions=(*_MASTER, "export", "attach")),
