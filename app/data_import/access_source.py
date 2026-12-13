@@ -53,6 +53,10 @@ def make_working_copy(original: Path, work_root: Path) -> SourceCopy:
     lock = original.with_suffix(".laccdb")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     folder = Path(work_root) / stamp
+    n = 1
+    while folder.exists():               # تشغيلان في الثانية نفسها (نقل المجموعات واحدةً بعد واحدة)
+        n += 1
+        folder = Path(work_root) / f"{stamp}_{n}"
     folder.mkdir(parents=True, exist_ok=False)
     target = folder / original.name
     before = file_sha256(original)

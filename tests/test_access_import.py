@@ -100,6 +100,29 @@ def test_missing_access_table(db):
         run_import(db, source, SETTINGS_MAPS)
 
 
+def test_two_runs_in_same_second_do_not_collide(db, tmp_path, monkeypatch):
+    """نقل المجموعات واحدةً بعد واحدة قد يقع في الثانية نفسها: مجلّد عمل وتقرير جديدان لكلّ مرّة."""
+    import app.data_import.access_source as acs
+    import app.data_import.table_import as ti
+
+    fixed = dt.datetime(2026, 12, 13, 16, 5, 37)
+
+    class FixedDateTime(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):  # noqa: ANN001, ANN206
+            return fixed
+
+    monkeypatch.setattr(acs, "datetime", FixedDateTime)
+    monkeypatch.setattr(ti.dt, "datetime", FixedDateTime)
+    original = tmp_path / "data2.accdb"
+    original.write_bytes(b"access")
+    first = make_working_copy(original, tmp_path / "work")
+    second = make_working_copy(original, tmp_path / "work")
+    assert first.copy.parent != second.copy.parent and second.copy.parent.name.endswith("_2")
+    reports = [run_import(db, settings_source(), SETTINGS_MAPS, report_dir=tmp_path / "r").report_path for _ in range(2)]
+    assert reports[0] != reports[1] and all(p.exists() for p in reports)
+
+
 @pytest.mark.skipif(not REAL_ACCESS.exists() or not driver_available(),
                     reason="ملف الأكسس أو مشغّل ODBC غير موجود")
 def test_real_access_copy_settings(db, tmp_path, qapp):

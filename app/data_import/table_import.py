@@ -561,6 +561,10 @@ def write_report(result: ImportResult, folder: Path, copy: SourceCopy | None, ta
     folder.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     path = folder / f"نقل_الأكسس_{stamp}.md"
+    n = 1
+    while path.exists():                 # تقريران في الثانية نفسها: لا يُكتب أحدهما فوق الآخر
+        n += 1
+        path = folder / f"نقل_الأكسس_{stamp}_{n}.md"
     lines = ["# تقرير نقل البيانات من الأكسس", "",
              f"- الوقت: {dt.datetime.now():%d/%m/%Y %H:%M}",
              f"- القاعدة: {target_label or '—'}",
